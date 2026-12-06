@@ -11,7 +11,7 @@ services:
     volumes:
       - herrcht_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-herrcht} -d ${POSTGRES_DB:-herrcht}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-herrcht} -d ${POSTGRES_DB:-herrcht}" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -20,7 +20,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: herrcht-redis
-    profiles: ["redis"]
+    profiles: [ "redis" ]
     ports:
       - "${REDIS_PORT:-6379}:6379"
     restart: unless-stopped

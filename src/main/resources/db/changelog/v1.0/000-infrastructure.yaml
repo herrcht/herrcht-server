@@ -197,3 +197,23 @@ databaseChangeLog:
             tableName: spring_session_attributes
             columnNames: session_primary_id, attribute_name
             constraintName: spring_session_attributes_pk
+
+        - createTable:
+            tableName: rate_limit_buckets
+            columns:
+              - column:
+                  name: bucket_key
+                  type: VARCHAR(128)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: window_minute
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: request_count
+                  type: INT
+                  constraints:
+                    nullable: false

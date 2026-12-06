@@ -17,6 +17,19 @@ spring:
 herrcht:
   session:
     store: ${HERRCHT_SESSION_STORE:jdbc}
+  server:
+    name: ${HERRCHT_SERVER_NAME:Herrcht Instance}
+    registration-enabled: ${HERRCHT_REGISTRATION_ENABLED:true}
+    docs-dir: ${HERRCHT_DOCS_DIR:./config/docs}
+    links:
+      homepage-url: ${HERRCHT_LINK_HOMEPAGE:}
+      terms-of-service-url: ${HERRCHT_LINK_TOS:}
+      code-of-conduct-url: ${HERRCHT_LINK_COC:}
+    rate-limit:
+      enabled: ${HERRCHT_RATE_LIMIT_ENABLED:true}
+      store: ${HERRCHT_RATE_LIMIT_STORE:memory}
+      requests-per-minute: ${HERRCHT_RATE_LIMIT_RPM:60}
+      trusted-proxies: ${HERRCHT_TRUSTED_PROXIES:127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
 
 management:
   endpoints:

@@ -1,12 +1,14 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:herrcht_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
     driver-class-name: org.h2.Driver
     username: sa
     password:
   liquibase:
-    drop-first: true
+    drop-first: false
 
 herrcht:
   session:
     store: jdbc
+  server:
+    docs-dir: ${java.io.tmpdir}/herrcht-test-docs

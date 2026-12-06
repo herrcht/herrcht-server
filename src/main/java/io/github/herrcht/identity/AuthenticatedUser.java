@@ -12,28 +12,44 @@ import java.util.UUID;
 public class AuthenticatedUser implements UserDetails {
 
     private final UUID id;
-    private final String username;
+    private final String nickname;
+    private final String email;
     private final String password;
-    private final boolean enabled;
 
     public AuthenticatedUser(UserEntity entity) {
         this.id = entity.getId();
-        this.username = entity.getUsername();
+        this.nickname = entity.getNickname();
+        this.email = entity.getEmail();
         this.password = entity.getPasswordHash();
-        this.enabled = entity.isEnabled();
+    }
+
+    @Override
+    public String getUsername() {
+        return email;
     }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(); // Roles serão adicionadas na próxima etapa
+        return List.of();
     }
 
     @Override
-    public boolean isAccountNonExpired() { return true; }
+    public boolean isAccountNonExpired() {
+        return true;
+    }
 
     @Override
-    public boolean isAccountNonLocked() { return true; }
+    public boolean isAccountNonLocked() {
+        return true;
+    }
 
     @Override
-    public boolean isCredentialsNonExpired() { return true; }
+    public boolean isCredentialsNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return true;
+    }
 }

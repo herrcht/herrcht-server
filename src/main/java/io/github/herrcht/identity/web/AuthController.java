@@ -1,80 +1,42 @@
 package io.github.herrcht.identity.web;
 
+import io.github.herrcht.identity.AuthService;
 import io.github.herrcht.identity.AuthenticatedUser;
-import io.github.herrcht.identity.UserEntity;
-import io.github.herrcht.identity.UserRepository;
+import io.github.herrcht.identity.exception.InvalidCredentialsException;
+import io.github.herrcht.identity.web.dto.AuthUserResponse;
+import io.github.herrcht.identity.web.dto.LoginRequest;
+import io.github.herrcht.identity.web.dto.RegisterRequest;
+import io.github.herrcht.identity.web.dto.UserProfileResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
-
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
 public class AuthController {
 
-    private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final AuthService authService;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
 
-    public record RegisterRequest(
-        @NotBlank @Size(min = 3, max = 50) String username,
-        @NotBlank @Size(min = 6, max = 100) String password,
-        @Email String email
-    ) {}
-
-    public record LoginRequest(
-        @NotBlank String username,
-        @NotBlank String password
-    ) {}
-
-    public record AuthUserResponse(
-        UUID id,
-        String username
-    ) {}
-
     @PostMapping("/register")
     public ResponseEntity<AuthUserResponse> register(@Valid @RequestBody RegisterRequest request) {
-        if (userRepository.existsByUsername(request.username())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Nome de usuário já está em uso");
-        }
-
-        String normalizedEmail = (request.email() != null && !request.email().isBlank())
-                ? request.email().trim().toLowerCase()
-                : null;
-
-        if (normalizedEmail != null && userRepository.existsByEmail(normalizedEmail)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "E-mail já está em uso");
-        }
-
-        UserEntity user = UserEntity.builder()
-                .username(request.username().trim())
-                .passwordHash(passwordEncoder.encode(request.password()))
-                .email(normalizedEmail)
-                .build();
-
-        UserEntity saved = userRepository.save(user);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new AuthUserResponse(saved.getId(), saved.getUsername()));
+        AuthUserResponse response = authService.register(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @PostMapping("/login")
@@ -83,19 +45,23 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.username(), request.password())
-        );
+        try {
+            String normalizedEmail = request.email().trim().toLowerCase();
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
+            );
 
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(authentication);
-        SecurityContextHolder.setContext(context);
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(authentication);
+            SecurityContextHolder.setContext(context);
 
-        // Cria a sessão no Spring Session (JDBC ou Redis) e injeta o header X-Auth-Token na resposta
-        securityContextRepository.saveContext(context, httpRequest, httpResponse);
+            securityContextRepository.saveContext(context, httpRequest, httpResponse);
 
-        AuthenticatedUser principal = (AuthenticatedUser) authentication.getPrincipal();
-        return ResponseEntity.ok(new AuthUserResponse(principal.getId(), principal.getUsername()));
+            AuthenticatedUser principal = (AuthenticatedUser) authentication.getPrincipal();
+            return ResponseEntity.ok(new AuthUserResponse(principal.getId(), principal.getNickname(), principal.getEmail()));
+        } catch (AuthenticationException ex) {
+            throw new InvalidCredentialsException();
+        }
     }
 
     @PostMapping("/logout")
@@ -109,7 +75,7 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<AuthUserResponse> me(@AuthenticationPrincipal AuthenticatedUser user) {
-        return ResponseEntity.ok(new AuthUserResponse(user.getId(), user.getUsername()));
+    public ResponseEntity<UserProfileResponse> me(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(authService.getProfile(principal.getId()));
     }
 }

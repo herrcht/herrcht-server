@@ -25,34 +25,36 @@ class CustomUserDetailsServiceTest {
     private CustomUserDetailsService userDetailsService;
 
     @Test
-    @DisplayName("Deve carregar AuthenticatedUser quando o username existir")
-    void shouldLoadUserByUsername() {
+    @DisplayName("Should load AuthenticatedUser when email exists")
+    void shouldLoadUserByEmail() {
         UUID id = UUID.randomUUID();
         UserEntity entity = UserEntity.builder()
                 .id(id)
-                .username("player1")
+                .nickname("Imperador")
+                .email("imperador@herrcht.io")
                 .passwordHash("hashed")
-                .enabled(true)
                 .build();
 
-        when(userRepository.findByUsername("player1")).thenReturn(Optional.of(entity));
+        when(userRepository.findByEmail("imperador@herrcht.io")).thenReturn(Optional.of(entity));
 
-        UserDetails result = userDetailsService.loadUserByUsername("player1");
+        UserDetails result = userDetailsService.loadUserByUsername("  IMPERADOR@herrcht.io ");
 
         assertNotNull(result);
         assertInstanceOf(AuthenticatedUser.class, result);
-        assertEquals(id, ((AuthenticatedUser) result).getId());
-        assertEquals("player1", result.getUsername());
-        assertEquals("hashed", result.getPassword());
-        assertTrue(result.isEnabled());
+        AuthenticatedUser authUser = (AuthenticatedUser) result;
+        assertEquals(id, authUser.getId());
+        assertEquals("Imperador", authUser.getNickname());
+        assertEquals("imperador@herrcht.io", authUser.getEmail());
+        assertEquals("imperador@herrcht.io", authUser.getUsername());
+        assertEquals("hashed", authUser.getPassword());
     }
 
     @Test
-    @DisplayName("Deve lançar UsernameNotFoundException quando usuário não existir")
+    @DisplayName("Should throw UsernameNotFoundException when email does not exist")
     void shouldThrowExceptionWhenUserNotFound() {
-        when(userRepository.findByUsername("ghost")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("ghost@herrcht.io")).thenReturn(Optional.empty());
 
         assertThrows(UsernameNotFoundException.class,
-                () -> userDetailsService.loadUserByUsername("ghost"));
+                () -> userDetailsService.loadUserByUsername("ghost@herrcht.io"));
     }
 }

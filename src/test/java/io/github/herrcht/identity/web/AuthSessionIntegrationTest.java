@@ -1,11 +1,14 @@
 package io.github.herrcht.identity.web;
 
+import io.github.herrcht.identity.web.dto.LoginRequest;
+import io.github.herrcht.identity.web.dto.RegisterRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -15,8 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -30,45 +32,68 @@ class AuthSessionIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Test
-    @DisplayName("Deve completar fluxo de registro, login com X-Auth-Token, acesso a /me e logout com revogação")
+    @DisplayName("Should execute full auth session lifecycle and return RFC 9457 problem details on errors")
     void shouldExecuteFullSessionLifecycle() throws Exception {
-        var registerPayload = new AuthController.RegisterRequest("imperador", "senhaForte123", "imp@herrcht.io");
+        var registerPayload = new RegisterRequest("Imperador", "imp@herrcht.io", "senhaForte123");
 
-        // 1. Registro
+        // 1. Register
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registerPayload)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.username").value("imperador"));
+                .andExpect(jsonPath("$.nickname").value("Imperador"))
+                .andExpect(jsonPath("$.email").value("imp@herrcht.io"));
 
-        // 2. Acesso sem token deve retornar 401
+        // 2. Duplicate email returns RFC 9457 409 Conflict
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RegisterRequest("OutroNick", "imp@herrcht.io", "senhaForte123"))))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("EMAIL_ALREADY_IN_USE"))
+                .andExpect(jsonPath("$.detail").value("The provided email address is already in use."));
+
+        // 3. Unauthenticated access returns RFC 9457 401
         mockMvc.perform(get("/api/v1/auth/me"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
-        // 3. Login e captura do header X-Auth-Token
-        var loginPayload = new AuthController.LoginRequest("imperador", "senhaForte123");
+        // 4. Invalid login returns RFC 9457 401
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("imp@herrcht.io", "wrongPass"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+
+        // 5. Valid login emits X-Auth-Token
         MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(loginPayload)))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("imp@herrcht.io", "senhaForte123"))))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("Imperador"))
                 .andReturn();
 
         String sessionToken = loginResult.getResponse().getHeader("X-Auth-Token");
-        assertNotNull(sessionToken, "O header X-Auth-Token deve ser retornado no login");
+        assertNotNull(sessionToken);
         assertFalse(sessionToken.isBlank());
 
-        // 4. Acesso autenticado usando X-Auth-Token
+        // 6. Access /me with X-Auth-Token
         mockMvc.perform(get("/api/v1/auth/me")
                         .header("X-Auth-Token", sessionToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value("imperador"));
+                .andExpect(jsonPath("$.id").isNotEmpty())
+                .andExpect(jsonPath("$.nickname").value("Imperador"))
+                .andExpect(jsonPath("$.email").value("imp@herrcht.io"))
+                .andExpect(jsonPath("$.createdAt").isNotEmpty());
 
-        // 5. Logout invalidando a sessão no banco
+        // 7. Logout revokes session
         mockMvc.perform(post("/api/v1/auth/logout")
                         .header("X-Auth-Token", sessionToken))
                 .andExpect(status().isNoContent());
 
-        // 6. Tentativa de reuso do token revogado deve retornar 401
+        // 8. Reusing revoked token returns 401
         mockMvc.perform(get("/api/v1/auth/me")
                         .header("X-Auth-Token", sessionToken))
                 .andExpect(status().isUnauthorized());
