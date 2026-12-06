@@ -1,0 +1,199 @@
+databaseChangeLog:
+  - changeSet:
+      id: 000-create-modulith-and-session-tables
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: event_publication
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: listener_id
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_type
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: serialized_event
+                  type: VARCHAR(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: publication_date
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: completion_date
+                  type: TIMESTAMP WITH TIME ZONE
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+              - column:
+                  name: completion_attempts
+                  type: INT
+              - column:
+                  name: last_resubmission_date
+                  type: TIMESTAMP WITH TIME ZONE
+        - createIndex:
+            indexName: event_publication_by_listener_id_and_serialized_event_idx
+            tableName: event_publication
+            columns:
+              - column:
+                  name: listener_id
+              - column:
+                  name: serialized_event
+        - createIndex:
+            indexName: event_publication_by_completion_date_idx
+            tableName: event_publication
+            columns:
+              - column:
+                  name: completion_date
+
+        - createTable:
+            tableName: event_publication_archive
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: listener_id
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_type
+                  type: VARCHAR(512)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: serialized_event
+                  type: VARCHAR(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: publication_date
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: completion_date
+                  type: TIMESTAMP WITH TIME ZONE
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+              - column:
+                  name: completion_attempts
+                  type: INT
+              - column:
+                  name: last_resubmission_date
+                  type: TIMESTAMP WITH TIME ZONE
+        - createIndex:
+            indexName: event_publication_archive_by_listener_id_and_serialized_event_idx
+            tableName: event_publication_archive
+            columns:
+              - column:
+                  name: listener_id
+              - column:
+                  name: serialized_event
+        - createIndex:
+            indexName: event_publication_archive_by_completion_date_idx
+            tableName: event_publication_archive
+            columns:
+              - column:
+                  name: completion_date
+
+        - createTable:
+            tableName: spring_session
+            columns:
+              - column:
+                  name: primary_id
+                  type: CHAR(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: session_id
+                  type: CHAR(36)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: creation_time
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_access_time
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: max_inactive_interval
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expiry_time
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: principal_name
+                  type: VARCHAR(100)
+        - createIndex:
+            indexName: spring_session_ix1
+            tableName: spring_session
+            unique: true
+            columns:
+              - column:
+                  name: session_id
+        - createIndex:
+            indexName: spring_session_ix2
+            tableName: spring_session
+            columns:
+              - column:
+                  name: expiry_time
+        - createIndex:
+            indexName: spring_session_ix3
+            tableName: spring_session
+            columns:
+              - column:
+                  name: principal_name
+
+        - createTable:
+            tableName: spring_session_attributes
+            columns:
+              - column:
+                  name: session_primary_id
+                  type: CHAR(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: spring_session_attributes_fk
+                    references: spring_session(primary_id)
+                    deleteCascade: true
+              - column:
+                  name: attribute_name
+                  type: VARCHAR(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: attribute_bytes
+                  type: BYTEA
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: spring_session_attributes
+            columnNames: session_primary_id, attribute_name
+            constraintName: spring_session_attributes_pk

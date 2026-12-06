@@ -1,3 +1,25 @@
 spring:
   application:
     name: herrcht
+  profiles:
+    default: dev
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  data:
+    redis:
+      repositories:
+        enabled: false
+
+herrcht:
+  session:
+    store: ${HERRCHT_SESSION_STORE:jdbc}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
