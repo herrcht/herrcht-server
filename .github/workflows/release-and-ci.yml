@@ -1,24 +1,35 @@
-name: CI & Release (Container + JAR)
+name: Release (Container + JAR)
 
 on:
   push:
-    branches:
-      - main
-      - develop
     tags:
       - 'v*'
-  pull_request:
-    branches:
-      - main
-      - develop
 
 permissions:
   contents: write
   packages: write
 
 jobs:
+  verify-branch:
+    name: Verify Tag is on main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Ensure tagged commit belongs to main
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "${{ github.sha }}" origin/main; then
+            echo "::error::A tag ${{ github.ref_name }} precisa ser criada a partir de um commit presente na branch main."
+            exit 1
+          fi
+
   test:
     name: Build & Test
+    needs: verify-branch
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -37,7 +48,6 @@ jobs:
   release:
     name: Publish Container & JAR Release
     needs: test
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
