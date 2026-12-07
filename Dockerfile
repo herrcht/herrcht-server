@@ -1,22 +1,29 @@
-# Estágio 1: Build
-FROM eclipse-temurin:25-jdk-alpine AS build
-WORKDIR /app
+# --- Estágio 1: Build ---
+FROM eclipse-temurin:25-jdk-alpine AS builder
+WORKDIR /build
 
-COPY .mvn/ .mvn
 COPY mvnw pom.xml ./
-RUN ./mvnw dependency:go-offline
+COPY .mvn .mvn
+RUN chmod +x mvnw && ./mvnw dependency:go-offline -B
 
-COPY src ./src
-RUN ./mvnw clean package -DskipTests
+COPY src src
+RUN ./mvnw package -DskipTests -B
 
-# Estágio 2: Runtime
+# --- Estágio 2: Runtime ---
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
-RUN addgroup -S herrcht && adduser -S herrcht -G herrcht
+ENV SPRING_PROFILES_ACTIVE=docker
+
+# Usuário não-root por segurança
+RUN addgroup -S herrcht && adduser -S herrcht -G herrcht \
+    && mkdir -p /app/docs \
+    && chown -R herrcht:herrcht /app
+
+COPY --from=builder /build/target/*.jar app.jar
+
 USER herrcht
 
-COPY --from=build /app/target/*.jar app.jar
-
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
