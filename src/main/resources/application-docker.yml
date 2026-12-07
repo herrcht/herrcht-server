@@ -12,3 +12,6 @@ spring:
   h2:
     console:
       enabled: false
+herrcht:
+  cors:
+    allowed-origins: ${HERRCHT_CORS_ALLOWED_ORIGINS:https://herrcht.github.io}

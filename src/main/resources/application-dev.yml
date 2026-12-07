@@ -11,4 +11,7 @@ spring:
 
 herrcht:
   session:
-    store: jdbc
+  cors:
+    allowed-origins:
+      - "http://localhost:*"
+      - "http://127.0.0.1:*"
