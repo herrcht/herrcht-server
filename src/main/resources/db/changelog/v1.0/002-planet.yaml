@@ -1,0 +1,252 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-create-civilizations-table
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: civilizations
+            columns:
+              - column:
+                  name: user_id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+                    foreignKeyName: fk_civilizations_user
+                    references: users(id)
+                    deleteCascade: true
+              - column:
+                  name: credits
+                  type: NUMERIC(20, 4)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: capital_planet_id
+                  type: UUID
+                  constraints:
+                    nullable: true
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 002-create-planets-table
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: planets
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: civilization_user_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_planets_civilization
+                    references: civilizations(user_id)
+                    deleteCascade: true
+              - column:
+                  name: name
+                  type: VARCHAR(60)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: population
+                  type: NUMERIC(20, 4)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: morale
+                  type: NUMERIC(6, 2)
+                  defaultValueNumeric: 75.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: corruption
+                  type: NUMERIC(6, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_planets_civilization_user_id
+            tableName: planets
+            columns:
+              - column:
+                  name: civilization_user_id
+
+  - changeSet:
+      id: 002-create-planet-resources-table
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: planet_resources
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: planet_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_planet_resources_planet
+                    references: planets(id)
+                    deleteCascade: true
+              - column:
+                  name: resource_type
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: NUMERIC(20, 4)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: production_per_hour
+                  type: NUMERIC(20, 4)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: consumption_per_hour
+                  type: NUMERIC(20, 4)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: storage_capacity
+                  type: NUMERIC(20, 4)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: planet_resources
+            columnNames: planet_id, resource_type
+            constraintName: uq_planet_resource_type
+
+  - changeSet:
+      id: 002-create-planet-buildings-table
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: planet_buildings
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: planet_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_planet_buildings_planet
+                    references: planets(id)
+                    deleteCascade: true
+              - column:
+                  name: building_type
+                  type: VARCHAR(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: level
+                  type: INT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: planet_buildings
+            columnNames: planet_id, building_type
+            constraintName: uq_planet_building_type
+
+  - changeSet:
+      id: 002-create-scheduled-events-table
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: scheduled_events
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: target_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_type
+                  type: VARCHAR(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: payload
+                  type: VARCHAR(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: execute_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  defaultValue: PENDING
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_scheduled_events_target_status
+            tableName: scheduled_events
+            columns:
+              - column:
+                  name: target_id
+              - column:
+                  name: status
+              - column:
+                  name: execute_at
+        - sql:
+            dbms: postgresql
+            sql: >
+              CREATE INDEX idx_scheduled_events_pending_execute_at
+              ON scheduled_events (execute_at)
+              WHERE status = 'PENDING';

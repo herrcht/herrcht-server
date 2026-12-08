@@ -30,7 +30,23 @@ herrcht:
       store: ${HERRCHT_RATE_LIMIT_STORE:memory}
       requests-per-minute: ${HERRCHT_RATE_LIMIT_RPM:60}
       trusted-proxies: ${HERRCHT_TRUSTED_PROXIES:127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
-
+  game:
+    acceleration: 1.0 # 0.5, 1.0, 2.0 ou 3.0
+    starter:
+      credits: 500
+      food: 300
+      water: 300
+      construction-materials: 400
+      minerals: 250
+      population: 100
+      buildings:
+        - ADMINISTRATIVE_CENTER
+        - HOUSING
+        - POWER_PLANT
+        - WATER_TREATMENT_PLANT
+        - HYDROPONIC_FARM
+        - MINING_COMPLEX
+        - MATERIAL_FACTORY
 management:
   endpoints:
     web:
