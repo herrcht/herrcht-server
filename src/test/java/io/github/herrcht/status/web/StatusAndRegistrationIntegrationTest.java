@@ -38,7 +38,7 @@ class StatusAndRegistrationIntegrationTest {
     @Test
     @DisplayName("Should return server status with validated links and markdown docs")
     void shouldReturnServerStatus() throws Exception {
-        mockMvc.perform(get("/api/v1/status"))
+        mockMvc.perform(get("/api/status"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.serverName").value("Test Realm"))
                 .andExpect(jsonPath("$.online").value(true))
@@ -53,7 +53,7 @@ class StatusAndRegistrationIntegrationTest {
     @Test
     @DisplayName("Should echo clientTimestamp and return serverReceivedAt on /ping")
     void shouldRespondToPing() throws Exception {
-        mockMvc.perform(get("/api/v1/ping").param("clientTimestamp", "1733500000000"))
+        mockMvc.perform(get("/api/ping").param("clientTimestamp", "1733500000000"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.clientTimestamp").value(1733500000000L))
                 .andExpect(jsonPath("$.serverReceivedAt").isNotEmpty());
@@ -64,7 +64,7 @@ class StatusAndRegistrationIntegrationTest {
     void shouldBlockRegistrationWhenDisabled() throws Exception {
         var req = new RegisterRequest("BlockedUser", "blocked@herrcht.org", "secret123");
 
-        mockMvc.perform(post("/api/v1/auth/register")
+        mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isForbidden())

@@ -37,7 +37,7 @@ class AuthSessionIntegrationTest {
         var registerPayload = new RegisterRequest("Imperador", "imp@herrcht.io", "senhaForte123");
 
         // 1. Register
-        mockMvc.perform(post("/api/v1/auth/register")
+        mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registerPayload)))
                 .andExpect(status().isCreated())
@@ -45,7 +45,7 @@ class AuthSessionIntegrationTest {
                 .andExpect(jsonPath("$.email").value("imp@herrcht.io"));
 
         // 2. Duplicate email returns RFC 9457 409 Conflict
-        mockMvc.perform(post("/api/v1/auth/register")
+        mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new RegisterRequest("OutroNick", "imp@herrcht.io", "senhaForte123"))))
                 .andExpect(status().isConflict())
@@ -54,13 +54,13 @@ class AuthSessionIntegrationTest {
                 .andExpect(jsonPath("$.detail").value("The provided email address is already in use."));
 
         // 3. Unauthenticated access returns RFC 9457 401
-        mockMvc.perform(get("/api/v1/auth/me"))
+        mockMvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
         // 4. Invalid login returns RFC 9457 401
-        mockMvc.perform(post("/api/v1/auth/login")
+        mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest("imp@herrcht.io", "wrongPass"))))
                 .andExpect(status().isUnauthorized())
@@ -68,7 +68,7 @@ class AuthSessionIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
 
         // 5. Valid login emits X-Auth-Token
-        MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest("imp@herrcht.io", "senhaForte123"))))
                 .andExpect(status().isOk())
@@ -80,7 +80,7 @@ class AuthSessionIntegrationTest {
         assertFalse(sessionToken.isBlank());
 
         // 6. Access /me with X-Auth-Token
-        mockMvc.perform(get("/api/v1/auth/me")
+        mockMvc.perform(get("/api/auth/me")
                         .header("X-Auth-Token", sessionToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").isNotEmpty())
@@ -89,12 +89,12 @@ class AuthSessionIntegrationTest {
                 .andExpect(jsonPath("$.createdAt").isNotEmpty());
 
         // 7. Logout revokes session
-        mockMvc.perform(post("/api/v1/auth/logout")
+        mockMvc.perform(post("/api/auth/logout")
                         .header("X-Auth-Token", sessionToken))
                 .andExpect(status().isNoContent());
 
         // 8. Reusing revoked token returns 401
-        mockMvc.perform(get("/api/v1/auth/me")
+        mockMvc.perform(get("/api/auth/me")
                         .header("X-Auth-Token", sessionToken))
                 .andExpect(status().isUnauthorized());
     }

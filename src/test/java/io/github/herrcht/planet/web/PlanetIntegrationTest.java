@@ -34,19 +34,19 @@ class PlanetIntegrationTest {
     @DisplayName("Should initialize capital planet, start building upgrade, and enforce RFC 9457 conflict on concurrent build")
     void shouldManageCapitalAndBuildingUpgrades() throws Exception {
         // 1. Unauthenticated access returns 401 RFC 9457
-        mockMvc.perform(get("/api/v1/planets/capital"))
+        mockMvc.perform(get("/api/planets/capital"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
         // 2. Register and login to obtain X-Auth-Token
-        mockMvc.perform(post("/api/v1/auth/register")
+        mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new RegisterRequest("Arquiteto", "arch@herrcht.io", "senhaForte123"))))
                 .andExpect(status().isCreated());
 
-        MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new LoginRequest("arch@herrcht.io", "senhaForte123"))))
@@ -57,7 +57,7 @@ class PlanetIntegrationTest {
         assertNotNull(token);
 
         // 3. Get capital auto-initializes civilization and starter planet
-        MvcResult capitalResult = mockMvc.perform(get("/api/v1/planets/capital")
+        MvcResult capitalResult = mockMvc.perform(get("/api/planets/capital")
                         .header("X-Auth-Token", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.planet.name").value("Primeira Colônia"))
@@ -70,13 +70,13 @@ class PlanetIntegrationTest {
         String planetId = capitalJson.get("planet").get("id").asString();
 
         // 4. Start WAREHOUSE upgrade -> schedules BUILDING_COMPLETE event
-        mockMvc.perform(post("/api/v1/planets/{planetId}/buildings/WAREHOUSE/upgrade", planetId)
+        mockMvc.perform(post("/api/planets/{planetId}/buildings/WAREHOUSE/upgrade", planetId)
                         .header("X-Auth-Token", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pendingEvents[?(@.eventType == 'BUILDING_COMPLETE')]").isNotEmpty());
 
         // 5. Concurrent upgrade on same planet returns 409 RFC 9457
-        mockMvc.perform(post("/api/v1/planets/{planetId}/buildings/HOUSING/upgrade", planetId)
+        mockMvc.perform(post("/api/planets/{planetId}/buildings/HOUSING/upgrade", planetId)
                         .header("X-Auth-Token", token))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
