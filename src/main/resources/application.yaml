@@ -15,6 +15,9 @@ spring:
         enabled: false
 
 herrcht:
+  update-check:
+    enabled: ${HERRCHT_UPDATE_CHECK_ENABLED:true}
+    manifest-url: ${HERRCHT_UPDATE_CHECK_URL:https://herrcht.github.io/herrcht-server/version.json}
   session:
     store: ${HERRCHT_SESSION_STORE:jdbc}
   server:
