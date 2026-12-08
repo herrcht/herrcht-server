@@ -71,4 +71,12 @@ class StatusAndRegistrationIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
                 .andExpect(jsonPath("$.code").value("REGISTRATION_DISABLED"));
     }
+
+    @Test
+    @DisplayName("Should return server version on /api/version")
+    void shouldReturnServerVersion() throws Exception {
+        mockMvc.perform(get("/api/version"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value("dev"));
+    }
 }

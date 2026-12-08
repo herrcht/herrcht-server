@@ -1,6 +1,6 @@
 package io.github.herrcht.identity.web.dto;
 
-import io.github.herrcht.identity.UserEntity;
+import io.github.herrcht.identity.domain.UserEntity;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;

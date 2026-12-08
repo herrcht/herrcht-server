@@ -1,5 +1,8 @@
 package io.github.herrcht.identity;
 
+import io.github.herrcht.identity.domain.UserEntity;
+import io.github.herrcht.identity.repository.UserRepository;
+import io.github.herrcht.identity.service.CustomUserDetailsService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

@@ -1,5 +1,6 @@
 package io.github.herrcht.identity;
 
+import io.github.herrcht.identity.domain.UserEntity;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;

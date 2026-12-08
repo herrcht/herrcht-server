@@ -1,4 +1,4 @@
-package io.github.herrcht.status;
+package io.github.herrcht.status.service;
 
 import io.github.herrcht.shared.config.ServerProperties;
 import io.github.herrcht.status.web.dto.ServerStatusResponse;

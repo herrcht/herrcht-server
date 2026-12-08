@@ -1,5 +1,7 @@
-package io.github.herrcht.identity;
+package io.github.herrcht.identity.service;
 
+import io.github.herrcht.identity.domain.UserEntity;
+import io.github.herrcht.identity.repository.UserRepository;
 import io.github.herrcht.identity.exception.EmailAlreadyInUseException;
 import io.github.herrcht.identity.exception.NicknameAlreadyInUseException;
 import io.github.herrcht.identity.exception.RegistrationDisabledException;

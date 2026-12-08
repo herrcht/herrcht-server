@@ -1,4 +1,4 @@
-package io.github.herrcht.identity;
+package io.github.herrcht.identity.domain;
 
 import jakarta.persistence.*;
 import lombok.*;

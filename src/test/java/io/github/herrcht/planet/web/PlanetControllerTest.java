@@ -1,7 +1,7 @@
 package io.github.herrcht.planet.web;
 
 import io.github.herrcht.identity.AuthenticatedUser;
-import io.github.herrcht.identity.UserEntity;
+import io.github.herrcht.identity.domain.UserEntity;
 import io.github.herrcht.planet.domain.BuildingType;
 import io.github.herrcht.planet.domain.Civilization;
 import io.github.herrcht.planet.domain.EventType;

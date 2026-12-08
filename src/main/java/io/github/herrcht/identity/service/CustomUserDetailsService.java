@@ -1,5 +1,7 @@
-package io.github.herrcht.identity;
+package io.github.herrcht.identity.service;
 
+import io.github.herrcht.identity.AuthenticatedUser;
+import io.github.herrcht.identity.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;

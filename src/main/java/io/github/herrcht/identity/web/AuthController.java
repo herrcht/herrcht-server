@@ -1,6 +1,6 @@
 package io.github.herrcht.identity.web;
 
-import io.github.herrcht.identity.AuthService;
+import io.github.herrcht.identity.service.AuthService;
 import io.github.herrcht.identity.AuthenticatedUser;
 import io.github.herrcht.identity.exception.InvalidCredentialsException;
 import io.github.herrcht.identity.web.dto.AuthUserResponse;
