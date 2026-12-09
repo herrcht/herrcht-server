@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -29,9 +30,18 @@ public class ServerDocsService {
 
     @PostConstruct
     public void ensureDefaultDocsExist() {
-        Path docsPath = Paths.get(serverProperties.getDocsDir());
+        Path docsPath = Paths.get(serverProperties.getDocsDir()).toAbsolutePath().normalize();
         try {
             Files.createDirectories(docsPath);
+            if (!Files.isWritable(docsPath)) {
+                log.warn(
+                        "External docs directory '{}' is not writable by process user '{}' (check host volume ownership/permissions, e.g. UID/GID 1000). Falling back to bundled classpath docs.",
+                        docsPath,
+                        System.getProperty("user.name")
+                );
+                return;
+            }
+
             for (String docName : DOC_NAMES) {
                 String defaultFileName = formatLocalizedFileName(docName, DEFAULT_LANG);
                 Path targetFile = docsPath.resolve(defaultFileName);
@@ -39,12 +49,28 @@ public class ServerDocsService {
                     ClassPathResource example = new ClassPathResource("docs-examples/" + docName + ".md");
                     try (InputStream is = example.getInputStream()) {
                         Files.copy(is, targetFile, StandardCopyOption.REPLACE_EXISTING);
-                        log.info("Generated default documentation file: {}", targetFile.toAbsolutePath());
+                        log.info("Generated default documentation file: {}", targetFile);
                     }
                 }
             }
+        } catch (AccessDeniedException e) {
+            log.warn(
+                    "Permission denied while initializing external docs directory '{}' as user '{}' (denied path: '{}', reason: '{}'). Falling back to bundled classpath docs.",
+                    docsPath,
+                    System.getProperty("user.name"),
+                    e.getFile(),
+                    e.getReason(),
+                    e
+            );
         } catch (IOException e) {
-            log.warn("Could not initialize external docs directory at {}: {}", docsPath, e.getMessage());
+            log.warn(
+                    "Could not initialize external docs directory '{}' as user '{}' ({}: {}). Falling back to bundled classpath docs.",
+                    docsPath,
+                    System.getProperty("user.name"),
+                    e.getClass().getSimpleName(),
+                    e.getMessage(),
+                    e
+            );
         }
     }
 
@@ -62,7 +88,7 @@ public class ServerDocsService {
 
     private String readDoc(String docName, String resolvedLanguage) {
         String lang = SupportedLanguage.resolveCode(resolvedLanguage);
-        Path docsDir = Paths.get(serverProperties.getDocsDir());
+        Path docsDir = Paths.get(serverProperties.getDocsDir()).toAbsolutePath().normalize();
         Path localizedPath = docsDir.resolve(formatLocalizedFileName(docName, lang));
         Path defaultPath = docsDir.resolve(formatLocalizedFileName(docName, DEFAULT_LANG));
 
@@ -78,7 +104,15 @@ public class ServerDocsService {
             }
             return escapeHtmlBrackets(rawContent);
         } catch (IOException e) {
-            log.error("Failed to read doc '{}' for language '{}'", docName, lang, e);
+            log.error(
+                    "Failed to read doc '{}' for language '{}' from '{}' ({}: {})",
+                    docName,
+                    lang,
+                    docsDir,
+                    e.getClass().getSimpleName(),
+                    e.getMessage(),
+                    e
+            );
             return "";
         }
     }
