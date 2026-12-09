@@ -1,0 +1,62 @@
+package io.github.herrcht.planet.startup;
+
+import io.github.herrcht.planet.domain.Civilization;
+import io.github.herrcht.planet.domain.Planet;
+import io.github.herrcht.planet.repository.CivilizationRepository;
+import io.github.herrcht.planet.repository.PlanetRepository;
+import io.github.herrcht.planet.service.AccelerationHistoryService;
+import io.github.herrcht.planet.service.PlanetEconomyService;
+import io.github.herrcht.planet.service.PlanetService;
+import io.github.herrcht.shared.startup.ServerReadinessService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.DefaultApplicationArguments;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class WorldStartupRunnerTest {
+
+    @Mock private AccelerationHistoryService historyService;
+    @Mock private CivilizationRepository civilizationRepository;
+    @Mock private PlanetRepository planetRepository;
+    @Mock private PlanetService planetService;
+    @Mock private PlanetEconomyService economyService;
+
+    @Test
+    @DisplayName("Should sync pending events with previous acceleration, recalculate all colonies on change, and mark server ready")
+    void shouldRecalculateAllColoniesOnAccelerationChange() {
+        ServerReadinessService readiness = new ServerReadinessService();
+        WorldStartupRunner runner = new WorldStartupRunner(
+                readiness, historyService, civilizationRepository, planetRepository, planetService, economyService);
+
+        UUID userId = UUID.randomUUID();
+        Instant now = Instant.now();
+        Civilization civ = new Civilization(userId, new BigDecimal("500"), now);
+        Planet planet = new Planet(UUID.randomUUID(), userId, "Nova Prime", new BigDecimal("100"), now);
+
+        when(historyService.evaluateAndRecord(any()))
+                .thenReturn(new AccelerationHistoryService.AccelerationCheckResult(1.0, 4.0, true, false));
+        when(planetRepository.findAll()).thenReturn(List.of(planet));
+        when(civilizationRepository.findAll()).thenReturn(List.of(civ));
+
+        runner.run(new DefaultApplicationArguments());
+
+        verify(planetService).synchronizePlanetStateWithAcceleration(eq(civ), eq(planet), any(), eq(1.0));
+        verify(economyService).recalculateRates(planet);
+        verify(planetRepository).save(planet);
+        verify(economyService).syncDepletionEvents(eq(planet), any());
+        assertTrue(readiness.isReady());
+    }
+}
