@@ -7,6 +7,7 @@ import io.github.herrcht.identity.exception.RegistrationDisabledException;
 import io.github.herrcht.identity.repository.UserRepository;
 import io.github.herrcht.identity.service.AuthService;
 import io.github.herrcht.identity.web.dto.AuthUserResponse;
+import io.github.herrcht.identity.web.dto.ChangeNickname;
 import io.github.herrcht.identity.web.dto.RegisterRequest;
 import io.github.herrcht.identity.web.dto.UserProfileResponse;
 import io.github.herrcht.shared.config.ServerProperties;
@@ -131,5 +132,51 @@ class AuthServiceTest {
         assertEquals("Imperador", profile.nickname());
         assertEquals("imp@herrcht.io", profile.email());
         assertEquals(createdAt, profile.createdAt());
+    }
+
+    @Test
+    @DisplayName("Should change nickname when new nickname is available")
+    void shouldChangeNicknameSuccessfully() {
+        UUID userId = UUID.randomUUID();
+        OffsetDateTime now = OffsetDateTime.now();
+        UserEntity entity = UserEntity.builder()
+                .id(userId)
+                .nickname("OldNick")
+                .email("imp@herrcht.io")
+                .passwordHash("hashed")
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+
+        when(userRepository.findById(userId)).thenReturn(Optional.of(entity));
+        when(userRepository.existsByNickname("NewImperador")).thenReturn(false);
+        when(userRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserProfileResponse response = authService.changeNickname(userId, new ChangeNickname("  NewImperador  "));
+
+        assertEquals("NewImperador", response.nickname());
+        verify(userRepository).save(entity);
+    }
+
+    @Test
+    @DisplayName("Should throw NicknameAlreadyInUseException when changing to an existing nickname")
+    void shouldThrowWhenChangingToExistingNickname() {
+        UUID userId = UUID.randomUUID();
+        OffsetDateTime now = OffsetDateTime.now();
+        UserEntity entity = UserEntity.builder()
+                .id(userId)
+                .nickname("OldNick")
+                .email("imp@herrcht.io")
+                .passwordHash("hashed")
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+
+        when(userRepository.findById(userId)).thenReturn(Optional.of(entity));
+        when(userRepository.existsByNickname("TakenNick")).thenReturn(true);
+
+        assertThrows(NicknameAlreadyInUseException.class,
+                () -> authService.changeNickname(userId, new ChangeNickname("TakenNick")));
+        verify(userRepository, never()).save(any());
     }
 }

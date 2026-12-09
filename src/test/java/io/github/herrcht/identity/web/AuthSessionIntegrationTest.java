@@ -1,5 +1,6 @@
 package io.github.herrcht.identity.web;
 
+import io.github.herrcht.identity.web.dto.ChangeNickname;
 import io.github.herrcht.identity.web.dto.LoginRequest;
 import io.github.herrcht.identity.web.dto.RegisterRequest;
 import org.junit.jupiter.api.DisplayName;
@@ -8,7 +9,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -16,8 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -87,6 +86,21 @@ class AuthSessionIntegrationTest {
                 .andExpect(jsonPath("$.nickname").value("Imperador"))
                 .andExpect(jsonPath("$.email").value("imp@herrcht.io"))
                 .andExpect(jsonPath("$.createdAt").isNotEmpty());
+
+        // Change nickname -> updates profile and rejects duplicate/invalid nicknames
+        mockMvc.perform(patch("/api/auth/me/nickname")
+                        .header("X-Auth-Token", sessionToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ChangeNickname("Imperador II"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("Imperador II"));
+
+        mockMvc.perform(patch("/api/auth/me/nickname")
+                        .header("X-Auth-Token", sessionToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ChangeNickname("x"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"));
 
         // 7. Logout revokes session
         mockMvc.perform(post("/api/auth/logout")

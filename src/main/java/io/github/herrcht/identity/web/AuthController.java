@@ -1,12 +1,9 @@
 package io.github.herrcht.identity.web;
 
-import io.github.herrcht.identity.service.AuthService;
 import io.github.herrcht.identity.AuthenticatedUser;
 import io.github.herrcht.identity.exception.InvalidCredentialsException;
-import io.github.herrcht.identity.web.dto.AuthUserResponse;
-import io.github.herrcht.identity.web.dto.LoginRequest;
-import io.github.herrcht.identity.web.dto.RegisterRequest;
-import io.github.herrcht.identity.web.dto.UserProfileResponse;
+import io.github.herrcht.identity.service.AuthService;
+import io.github.herrcht.identity.web.dto.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -77,5 +74,13 @@ public class AuthController {
     @GetMapping("/me")
     public ResponseEntity<UserProfileResponse> me(@AuthenticationPrincipal AuthenticatedUser principal) {
         return ResponseEntity.ok(authService.getProfile(principal.getId()));
+    }
+
+    @PatchMapping("/me/nickname")
+    public ResponseEntity<UserProfileResponse> changeNickname(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Valid @RequestBody ChangeNickname request
+    ) {
+        return ResponseEntity.ok(authService.changeNickname(user.getId(), request));
     }
 }

@@ -1,0 +1,36 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-create-game-acceleration-history
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: game_acceleration_history
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: acceleration
+                  type: double precision
+                  constraints:
+                    nullable: false
+              - column:
+                  name: previous_acceleration
+                  type: double precision
+                  constraints:
+                    nullable: true
+              - column:
+                  name: recorded_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_game_acceleration_history_recorded_at
+            tableName: game_acceleration_history
+            columns:
+              - column:
+                  name: recorded_at
+                  descending: true

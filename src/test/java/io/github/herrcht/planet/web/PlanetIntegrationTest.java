@@ -1,44 +1,118 @@
 package io.github.herrcht.planet.web;
 
+import io.github.herrcht.identity.web.dto.LoginRequest;
+import io.github.herrcht.identity.web.dto.RegisterRequest;
+import io.github.herrcht.planet.service.ColonyNameGeneratorService;
+import io.github.herrcht.planet.web.dto.ChangePlanet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@TestPropertySource(properties = {
-        "herrcht.game.economy.rules.level-growth-base=1.15",
-        "herrcht.game.economy.rules.admin-center-speed-bonus-per-level=0.09",
-        "herrcht.game.economy.rules.min-build-duration-seconds=4",
-        "herrcht.game.economy.buildings.POWER_PLANT.base-energy-production=55"
-})
-class EconomyControllerIntegrationTest {
+class PlanetIntegrationTest {
+
+    private static final long TEST_SEED = 42L;
+    private static final String EXPECTED_GENERATED_NAME =
+            new ColonyNameGeneratorService(new Random(TEST_SEED)).generateName();
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Autowired
     private MockMvc mockMvc;
 
     @Test
-    @DisplayName("Should return configured economy rules and all 10 building specs on /api/economy/coefficients")
-    void shouldReturnConfiguredEconomyCoefficients() throws Exception {
-        mockMvc.perform(get("/api/economy/coefficients"))
+    @DisplayName("Should initialize capital planet with generated name, start building upgrade, and enforce RFC 9457 conflict on concurrent build")
+    void shouldManageCapitalAndBuildingUpgrades() throws Exception {
+        // 1. Unauthenticated access returns 401 RFC 9457
+        mockMvc.perform(get("/api/planets/capital"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        // 2. Register and login to obtain X-Auth-Token
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new RegisterRequest("Arquiteto", "arch@herrcht.io", "senhaForte123"))))
+                .andExpect(status().isCreated());
+
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new LoginRequest("arch@herrcht.io", "senhaForte123"))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rules.levelGrowthBase").value(1.15))
-                .andExpect(jsonPath("$.rules.adminCenterSpeedBonusPerLevel").value(0.09))
-                .andExpect(jsonPath("$.rules.minBuildDurationSeconds").value(4))
+                .andReturn();
+
+        String token = loginResult.getResponse().getHeader("X-Auth-Token");
+        assertNotNull(token);
+
+        // 3. Get capital auto-initializes civilization and starter planet
+        MvcResult capitalResult = mockMvc.perform(get("/api/planets/capital")
+                        .header("X-Auth-Token", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.planet.name").value(EXPECTED_GENERATED_NAME))
+                .andExpect(jsonPath("$.planet.isCapital").value(true))
+                .andExpect(jsonPath("$.resources.length()").value(4))
                 .andExpect(jsonPath("$.buildings.length()").value(10))
-                .andExpect(jsonPath("$.buildings[0].type").value("ADMINISTRATIVE_CENTER"))
-                .andExpect(jsonPath("$.buildings[0].baseResourceCosts.CONSTRUCTION_MATERIALS").value(120))
-                .andExpect(jsonPath("$.buildings[0].baseResourceCosts.MINERALS").value(40))
-                .andExpect(jsonPath("$.buildings[2].type").value("POWER_PLANT"))
-                .andExpect(jsonPath("$.buildings[2].baseEnergyProduction").value(55));
+                .andReturn();
+
+        JsonNode capitalJson = objectMapper.readTree(capitalResult.getResponse().getContentAsString());
+        String planetId = capitalJson.get("planet").get("id").asString();
+
+        // 4. Start WAREHOUSE upgrade -> schedules BUILDING_COMPLETE event
+        mockMvc.perform(post("/api/planets/{planetId}/buildings/WAREHOUSE/upgrade", planetId)
+                        .header("X-Auth-Token", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingEvents[?(@.eventType == 'BUILDING_COMPLETE')]").isNotEmpty());
+
+        // 5. Concurrent upgrade on same planet returns 409 RFC 9457
+        mockMvc.perform(post("/api/planets/{planetId}/buildings/HOUSING/upgrade", planetId)
+                        .header("X-Auth-Token", token))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("BUILDING_UPGRADE_IN_PROGRESS"));
+
+        // 6. Rename colony -> updates planet name and rejects invalid names with 400
+        mockMvc.perform(patch("/api/planets/{planetId}", planetId)
+                        .header("X-Auth-Token", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ChangePlanet("Nova Aurelia"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.planet.name").value("Nova Aurelia"));
+
+        mockMvc.perform(patch("/api/planets/{planetId}", planetId)
+                        .header("X-Auth-Token", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ChangePlanet("X"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"));
+    }
+
+    @TestConfiguration
+    static class DeterministicNameGeneratorConfig {
+        @Bean
+        @Primary
+        ColonyNameGeneratorService deterministicColonyNameGenerator() {
+            return new ColonyNameGeneratorService(new Random(TEST_SEED));
+        }
     }
 }

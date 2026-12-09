@@ -1,11 +1,12 @@
 package io.github.herrcht.identity.service;
 
 import io.github.herrcht.identity.domain.UserEntity;
-import io.github.herrcht.identity.repository.UserRepository;
 import io.github.herrcht.identity.exception.EmailAlreadyInUseException;
 import io.github.herrcht.identity.exception.NicknameAlreadyInUseException;
 import io.github.herrcht.identity.exception.RegistrationDisabledException;
+import io.github.herrcht.identity.repository.UserRepository;
 import io.github.herrcht.identity.web.dto.AuthUserResponse;
+import io.github.herrcht.identity.web.dto.ChangeNickname;
 import io.github.herrcht.identity.web.dto.RegisterRequest;
 import io.github.herrcht.identity.web.dto.UserProfileResponse;
 import io.github.herrcht.shared.config.ServerProperties;
@@ -55,5 +56,21 @@ public class AuthService {
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
         return UserProfileResponse.from(user);
+    }
+
+    @Transactional
+    public UserProfileResponse changeNickname(UUID userId, ChangeNickname request) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+
+        String normalizedNickname = request.nickname().trim();
+        if (!user.getNickname().equals(normalizedNickname)
+                && userRepository.existsByNickname(normalizedNickname)) {
+            throw new NicknameAlreadyInUseException();
+        }
+
+        user.setNickname(normalizedNickname);
+        UserEntity saved = userRepository.save(user);
+        return UserProfileResponse.from(saved);
     }
 }

@@ -1,12 +1,13 @@
 package io.github.herrcht.identity.web.dto;
 
+import io.github.herrcht.shared.validation.ValidNickname;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
         @NotBlank(message = "Nickname is required")
-        @Size(min = 3, max = 50, message = "Nickname must be between 3 and 50 characters")
+        @ValidNickname
         String nickname,
 
         @NotBlank(message = "Email is required")

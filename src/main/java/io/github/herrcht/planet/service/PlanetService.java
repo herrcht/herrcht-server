@@ -1,36 +1,18 @@
 package io.github.herrcht.planet.service;
 
-import io.github.herrcht.planet.domain.BuildingType;
-import io.github.herrcht.planet.domain.Civilization;
-import io.github.herrcht.planet.domain.EventStatus;
-import io.github.herrcht.planet.domain.EventType;
-import io.github.herrcht.planet.domain.Planet;
-import io.github.herrcht.planet.domain.PlanetBuilding;
-import io.github.herrcht.planet.domain.PlanetResource;
-import io.github.herrcht.planet.domain.ResourceType;
-import io.github.herrcht.planet.domain.ScheduledEvent;
+import io.github.herrcht.planet.domain.*;
 import io.github.herrcht.planet.exception.PlanetDomainException;
-import io.github.herrcht.planet.repository.CivilizationRepository;
-import io.github.herrcht.planet.repository.PlanetBuildingRepository;
-import io.github.herrcht.planet.repository.PlanetRepository;
-import io.github.herrcht.planet.repository.PlanetResourceRepository;
-import io.github.herrcht.planet.repository.ScheduledEventRepository;
+import io.github.herrcht.planet.repository.*;
 import io.github.herrcht.shared.config.GameProperties;
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 import io.github.herrcht.shared.exception.ErrorCode;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class PlanetService {
@@ -45,6 +27,7 @@ public class PlanetService {
     private final PlanetBuildingRepository buildingRepository;
     private final ScheduledEventRepository eventRepository;
     private final PlanetEconomyService economyService;
+    private final ColonyNameGeneratorService nameGeneratorService;
 
     public PlanetService(GameProperties gameProperties,
                          BuildingCatalog catalog,
@@ -53,7 +36,8 @@ public class PlanetService {
                          PlanetResourceRepository resourceRepository,
                          PlanetBuildingRepository buildingRepository,
                          ScheduledEventRepository eventRepository,
-                         PlanetEconomyService economyService) {
+                         PlanetEconomyService economyService,
+                         ColonyNameGeneratorService nameGeneratorService) {
         this.gameProperties = gameProperties;
         this.catalog = catalog;
         this.civilizationRepository = civilizationRepository;
@@ -62,31 +46,56 @@ public class PlanetService {
         this.buildingRepository = buildingRepository;
         this.eventRepository = eventRepository;
         this.economyService = economyService;
+        this.nameGeneratorService = nameGeneratorService;
     }
 
     /**
-     * Garante que o jogador tenha uma civilização e planeta inicial (auto-fundação)
+     * Renomeia uma colónia pertencente ao jogador e retorna o estado atualizado do planeta.
+     */
+    @Transactional
+    public PlanetSnapshot renamePlanet(UUID userId, UUID planetId, String newName) {
+        Instant now = Instant.now();
+        Civilization civ = civilizationRepository.findById(userId)
+                .orElseThrow(() -> new PlanetDomainException(ErrorCode.CIVILIZATION_NOT_FOUND));
+        Planet planet = planetRepository.findByIdAndCivilizationUserId(planetId, userId)
+                .orElseThrow(() -> new PlanetDomainException(ErrorCode.PLANET_NOT_FOUND));
+
+        planet.setName(newName.trim());
+        planetRepository.save(planet);
+
+        synchronizePlanetState(civ, planet, now);
+        return buildSnapshot(civ, planet, now);
+    }
+
+    /**
+     * Garante que o jogador tenha uma civilização e planeta capital (auto-fundação)
      * e retorna o estado totalmente atualizado até o instante atual.
      */
     @Transactional
     public PlanetSnapshot getOrInitializeCapital(UUID userId) {
         Instant now = Instant.now();
         Civilization civ = civilizationRepository.findById(userId)
-                .orElseGet(() -> initializeCivilizationAndCapital(userId, now));
+                .orElseGet(() -> initializeCapitalColony(userId, now));
 
         List<Planet> planets = planetRepository.findAllByCivilizationUserId(userId);
-        Planet target = planets.stream()
-                .filter(p -> p.getId().equals(civ.getCapitalPlanetId()))
-                .findFirst()
-                .orElseGet(() -> planets.isEmpty() ? initializeCivilizationAndCapital(userId, now) != null
-                        ? planetRepository.findAllByCivilizationUserId(userId).getFirst() : null : planets.getFirst());
+        Planet target;
+        if (planets.isEmpty()) {
+            civ = initializeCapitalColony(userId, now);
+            target = planetRepository.findAllByCivilizationUserId(userId).getFirst();
+        } else {
+            UUID capitalId = civ.getCapitalPlanetId();
+            target = planets.stream()
+                    .filter(p -> p.getId().equals(capitalId))
+                    .findFirst()
+                    .orElseGet(planets::getFirst);
+        }
 
         synchronizePlanetState(civ, target, now);
         return buildSnapshot(civ, target, now);
     }
 
     /**
-     * Inicia a melhoria de uma construção no planeta do jogador (1 fila ativa por planeta na v0.2.0).
+     * Inicia a melhoria de uma construção no planeta do jogador (1 fila ativa por planeta).
      */
     @Transactional
     public PlanetSnapshot startBuildingUpgrade(UUID userId, UUID planetId, BuildingType buildingType) {
@@ -203,17 +212,24 @@ public class PlanetService {
         economyService.syncDepletionEvents(planet, eventTime);
     }
 
-    private Civilization initializeCivilizationAndCapital(UUID userId, Instant now) {
+    /**
+     * Funda a civilização inicial do jogador junto com sua colônia capital,
+     * utilizando um nome inicial gerado pelo ColonyNameGeneratorService e
+     * aplicando o pacote starter configurado.
+     */
+    private Civilization initializeCapitalColony(UUID userId, Instant now) {
         GameProperties.StarterConfig starter = gameProperties.getStarter();
 
-        Civilization civ = new Civilization(userId, starter.getCredits(), now);
-        civilizationRepository.save(civ);
+        Civilization civ = civilizationRepository.findById(userId)
+                .orElseGet(() -> civilizationRepository.save(new Civilization(userId, starter.getCredits(), now)));
 
         UUID planetId = UUID.randomUUID();
-        Planet capital = new Planet(planetId, userId, "Primeira Colônia", starter.getPopulation(), now);
+        String capitalName = nameGeneratorService.generateName();
+        Planet capital = new Planet(planetId, userId, capitalName, starter.getPopulation(), now);
         planetRepository.save(capital);
 
         civ.setCapitalPlanetId(planetId);
+        civ.setUpdatedAt(now);
         civilizationRepository.save(civ);
 
         Set<BuildingType> starterSet = EnumSet.noneOf(BuildingType.class);

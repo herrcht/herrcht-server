@@ -1,34 +1,23 @@
 package io.github.herrcht.planet.service;
 
-import io.github.herrcht.planet.domain.BuildingType;
-import io.github.herrcht.planet.domain.Civilization;
-import io.github.herrcht.planet.domain.EventStatus;
-import io.github.herrcht.planet.domain.EventType;
-import io.github.herrcht.planet.domain.Planet;
-import io.github.herrcht.planet.domain.PlanetBuilding;
-import io.github.herrcht.planet.domain.PlanetResource;
-import io.github.herrcht.planet.domain.ResourceType;
-import io.github.herrcht.planet.domain.ScheduledEvent;
+import io.github.herrcht.planet.domain.*;
 import io.github.herrcht.planet.exception.PlanetDomainException;
-import io.github.herrcht.planet.repository.CivilizationRepository;
-import io.github.herrcht.planet.repository.PlanetBuildingRepository;
-import io.github.herrcht.planet.repository.PlanetRepository;
-import io.github.herrcht.planet.repository.PlanetResourceRepository;
-import io.github.herrcht.planet.repository.ScheduledEventRepository;
+import io.github.herrcht.planet.repository.*;
 import io.github.herrcht.shared.config.GameProperties;
 import io.github.herrcht.shared.exception.ErrorCode;
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,6 +32,8 @@ class PlanetServiceTest {
     @Mock private PlanetBuildingRepository buildingRepository;
     @Mock private ScheduledEventRepository eventRepository;
     @Mock private PlanetEconomyService economyService;
+    @Mock
+    private ColonyNameGeneratorService nameGeneratorService;
 
     private GameProperties gameProperties;
     private BuildingCatalog catalog;
@@ -57,16 +48,19 @@ class PlanetServiceTest {
 
         planetService = new PlanetService(
                 gameProperties, catalog, civilizationRepository, planetRepository,
-                resourceRepository, buildingRepository, eventRepository, economyService);
+                resourceRepository, buildingRepository, eventRepository, economyService,
+                nameGeneratorService);
     }
 
     @Test
-    @DisplayName("Should auto-initialize civilization and capital planet on first access")
+    @DisplayName("Should auto-initialize civilization and capital planet with generated name on first access")
     void shouldInitializeCivilizationAndCapitalOnFirstAccess() {
         UUID userId = UUID.randomUUID();
         when(civilizationRepository.findById(userId)).thenReturn(Optional.empty());
+        when(civilizationRepository.save(any(Civilization.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(nameGeneratorService.generateName()).thenReturn("Nova Prime");
         when(planetRepository.findAllByCivilizationUserId(userId)).thenAnswer(inv -> {
-            Planet p = new Planet(UUID.randomUUID(), userId, "Primeira Colônia", new BigDecimal("100"), Instant.now());
+            Planet p = new Planet(UUID.randomUUID(), userId, "Nova Prime", new BigDecimal("100"), Instant.now());
             return List.of(p);
         });
         when(eventRepository.findAllByTargetIdAndStatusAndExecuteAtLessThanEqualOrderByExecuteAtAsc(any(), any(), any()))
@@ -77,8 +71,31 @@ class PlanetServiceTest {
 
         assertNotNull(snapshot);
         assertEquals(userId, snapshot.civilization().getUserId());
+        assertEquals("Nova Prime", snapshot.planet().getName());
+        verify(nameGeneratorService).generateName();
+        verify(planetRepository, times(2)).save(argThat(p -> "Nova Prime".equals(p.getName())));
         verify(buildingRepository, times(BuildingType.values().length)).save(any(PlanetBuilding.class));
         verify(resourceRepository).saveAll(anyList());
+    }
+
+    @Test
+    @DisplayName("Should re-initialize capital colony if civilization exists without planets")
+    void shouldReinitializeCapitalWhenCivilizationHasNoPlanets() {
+        UUID userId = UUID.randomUUID();
+        Instant now = Instant.now();
+        Civilization existingCiv = new Civilization(userId, new BigDecimal("500"), now);
+
+        when(civilizationRepository.findById(userId)).thenReturn(Optional.of(existingCiv));
+        when(nameGeneratorService.generateName()).thenReturn("Helios IV");
+        Planet created = new Planet(UUID.randomUUID(), userId, "Helios IV", new BigDecimal("100"), now);
+        when(planetRepository.findAllByCivilizationUserId(userId))
+                .thenReturn(List.of())
+                .thenReturn(List.of(created));
+
+        PlanetService.PlanetSnapshot snapshot = planetService.getOrInitializeCapital(userId);
+
+        assertEquals("Helios IV", snapshot.planet().getName());
+        verify(nameGeneratorService).generateName();
     }
 
     @Test
@@ -107,6 +124,7 @@ class PlanetServiceTest {
         assertTrue(snapshot.isCapital());
         assertEquals(EventStatus.PROCESSED, dueEvent.getStatus());
         verify(buildingRepository).save(any(PlanetBuilding.class));
+        verifyNoInteractions(nameGeneratorService);
     }
 
     @Test
@@ -241,5 +259,41 @@ class PlanetServiceTest {
         ScheduledEvent broken = new ScheduledEvent(UUID.randomUUID(), planetId, EventType.BUILDING_COMPLETE,
                 "{\"invalid\":true}", now, now);
         assertThrows(IllegalStateException.class, () -> planetService.processSingleEvent(civ, planet, broken));
+    }
+
+    @Test
+    @DisplayName("Should rename owned planet and return updated snapshot")
+    void shouldRenamePlanetSuccessfully() {
+        UUID userId = UUID.randomUUID();
+        UUID planetId = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        Civilization civ = new Civilization(userId, new BigDecimal("500"), now);
+        civ.setCapitalPlanetId(planetId);
+        Planet planet = new Planet(planetId, userId, "Old Name", new BigDecimal("100"), now);
+
+        when(civilizationRepository.findById(userId)).thenReturn(Optional.of(civ));
+        when(planetRepository.findByIdAndCivilizationUserId(planetId, userId)).thenReturn(Optional.of(planet));
+
+        PlanetService.PlanetSnapshot snapshot = planetService.renamePlanet(userId, planetId, "  New Horizon  ");
+
+        assertEquals("New Horizon", snapshot.planet().getName());
+        verify(planetRepository, atLeastOnce()).save(planet);
+    }
+
+    @Test
+    @DisplayName("Should throw PLANET_NOT_FOUND when renaming unowned or nonexistent planet")
+    void shouldFailRenamingUnownedPlanet() {
+        UUID userId = UUID.randomUUID();
+        UUID planetId = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        Civilization civ = new Civilization(userId, new BigDecimal("500"), now);
+        when(civilizationRepository.findById(userId)).thenReturn(Optional.of(civ));
+        when(planetRepository.findByIdAndCivilizationUserId(planetId, userId)).thenReturn(Optional.empty());
+
+        PlanetDomainException ex = assertThrows(PlanetDomainException.class,
+                () -> planetService.renamePlanet(userId, planetId, "New Horizon"));
+        assertEquals(ErrorCode.PLANET_NOT_FOUND, ex.getErrorCode());
     }
 }

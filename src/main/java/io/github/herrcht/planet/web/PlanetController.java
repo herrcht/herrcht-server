@@ -4,16 +4,15 @@ import io.github.herrcht.identity.AuthenticatedUser;
 import io.github.herrcht.planet.domain.BuildingType;
 import io.github.herrcht.planet.service.BuildingCatalog;
 import io.github.herrcht.planet.service.PlanetService;
+import io.github.herrcht.planet.web.dto.ChangePlanet;
 import io.github.herrcht.planet.web.dto.PlanetStateResponse;
-import java.util.UUID;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/planets")
@@ -37,6 +36,17 @@ public class PlanetController {
     ) {
         PlanetService.PlanetSnapshot snapshot = planetService.startBuildingUpgrade(
                 user.getId(), planetId, buildingType);
+        return ResponseEntity.ok(PlanetStateResponse.from(snapshot, buildingCatalog));
+    }
+
+    @PatchMapping("/{planetId}")
+    public ResponseEntity<PlanetStateResponse> renamePlanet(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID planetId,
+            @Valid @RequestBody ChangePlanet request
+    ) {
+        PlanetService.PlanetSnapshot snapshot = planetService.renamePlanet(
+                user.getId(), planetId, request.name());
         return ResponseEntity.ok(PlanetStateResponse.from(snapshot, buildingCatalog));
     }
 }
