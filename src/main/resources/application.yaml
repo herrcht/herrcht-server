@@ -2,7 +2,10 @@ spring:
   application:
     name: herrcht
   profiles:
-    default: dev
+    default: local
+    group:
+      dev:
+        - local
   jpa:
     open-in-view: false
     hibernate:
