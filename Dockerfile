@@ -16,11 +16,11 @@ WORKDIR /app
 ENV SPRING_PROFILES_ACTIVE=docker
 ENV HERRCHT_CORS_ALLOWED_ORIGINS=https://herrcht.github.io
 
-RUN addgroup -S herrcht && adduser -S herrcht -G herrcht \
+RUN addgroup -g 1000 herrcht && adduser -D -u 1000 -G herrcht herrcht \
     && mkdir -p /app/docs \
-    && chown -R herrcht:herrcht /app
+    && chown -R 1000:1000 /app
 
-COPY --from=builder /build/target/*.jar app.jar
+COPY --from=builder --chown=1000:1000 /build/target/*.jar app.jar
 
 USER herrcht
 
