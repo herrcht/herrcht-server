@@ -2,7 +2,9 @@ package io.github.herrcht.shared.config;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,14 +40,11 @@ class GamePropertiesTest {
         GameProperties props = new GameProperties();
         GameProperties.StarterConfig starter = props.getStarter();
 
-        // Abaixo do mínimo
         starter.setCredits(new BigDecimal("10"));
         starter.setFood(new BigDecimal("5"));
         starter.setWater(BigDecimal.ZERO);
-        // Acima do máximo
         starter.setConstructionMaterials(new BigDecimal("999999"));
         starter.setMinerals(new BigDecimal("100000"));
-        // Dentro da faixa
         starter.setPopulation(new BigDecimal("350"));
 
         props.sanitize();
@@ -91,5 +90,108 @@ class GamePropertiesTest {
         props.sanitize();
 
         assertEquals(List.of("ADMINISTRATIVE_CENTER"), props.getStarter().getBuildings());
+    }
+
+    @Test
+    @DisplayName("Should sanitize economy rules when out of bounds or null")
+    void shouldSanitizeEconomyRules() {
+        GameProperties props = new GameProperties();
+        GameProperties.EconomyRulesConfig rules = props.getEconomy().getRules();
+
+        rules.setLevelGrowthBase(0.5);
+        rules.setAdminCenterSpeedBonusPerLevel(-0.1);
+        rules.setMinBuildDurationSeconds(0);
+        rules.setFoodPerCapitaPerHour(new BigDecimal("-1"));
+        rules.setWaterPerCapitaPerHour(null);
+        rules.setBasePopGrowthPerHour(new BigDecimal("-0.01"));
+        rules.setPopStarvationDecayPerHour(null);
+        rules.setMinStorageCapacity(new BigDecimal("-10"));
+        rules.setMinPopulation(null);
+        rules.setMinEnergyEfficiency(2.0);
+
+        props.sanitize();
+
+        assertEquals(1.12, rules.getLevelGrowthBase());
+        assertEquals(0.08, rules.getAdminCenterSpeedBonusPerLevel());
+        assertEquals(3, rules.getMinBuildDurationSeconds());
+        assertEquals(new BigDecimal("0.05"), rules.getFoodPerCapitaPerHour());
+        assertEquals(new BigDecimal("0.05"), rules.getWaterPerCapitaPerHour());
+        assertEquals(new BigDecimal("0.0021"), rules.getBasePopGrowthPerHour());
+        assertEquals(new BigDecimal("0.0050"), rules.getPopStarvationDecayPerHour());
+        assertEquals(new BigDecimal("500.0000"), rules.getMinStorageCapacity());
+        assertEquals(new BigDecimal("10.0000"), rules.getMinPopulation());
+        assertEquals(0.25, rules.getMinEnergyEfficiency());
+
+        // Upper bounds check + null rules fallback
+        rules.setLevelGrowthBase(6.0);
+        rules.setAdminCenterSpeedBonusPerLevel(3.0);
+        rules.setMinBuildDurationSeconds(5000);
+        rules.setMinEnergyEfficiency(0.01);
+        props.sanitize();
+
+        assertEquals(1.12, rules.getLevelGrowthBase());
+        assertEquals(0.08, rules.getAdminCenterSpeedBonusPerLevel());
+        assertEquals(3, rules.getMinBuildDurationSeconds());
+        assertEquals(0.25, rules.getMinEnergyEfficiency());
+
+        props.getEconomy().setRules(null);
+        props.sanitize();
+        assertNotNull(props.getEconomy().getRules());
+    }
+
+    @Test
+    @DisplayName("Should sanitize building configurations and restore missing defaults")
+    void shouldSanitizeEconomyBuildings() {
+        GameProperties props = new GameProperties();
+
+        GameProperties.BuildingConfig invalidWarehouse = new GameProperties.BuildingConfig();
+        Map<String, BigDecimal> rawCosts = new HashMap<>();
+        rawCosts.put(null, BigDecimal.TEN);
+        rawCosts.put("  ", BigDecimal.TEN);
+        rawCosts.put("minerals", new BigDecimal("25"));
+        rawCosts.put("FOOD", BigDecimal.ZERO);
+
+        invalidWarehouse.setBaseResourceCosts(rawCosts);
+        invalidWarehouse.setBaseCreditCost(new BigDecimal("-5"));
+        invalidWarehouse.setBaseBuildSeconds(0);
+        invalidWarehouse.setCostMultiplier(0.8);
+        invalidWarehouse.setTimeMultiplier(0.9);
+        invalidWarehouse.setBaseEnergyProduction(-10);
+        invalidWarehouse.setBaseEnergyConsumption(-4);
+        invalidWarehouse.setBaseProductionPerHour(null);
+        invalidWarehouse.setBaseConsumptionPerHour(Map.of());
+        invalidWarehouse.setBaseStorageBonus(new BigDecimal("-100"));
+        invalidWarehouse.setBaseHousingBonus(null);
+        invalidWarehouse.setBaseJobSlots(new BigDecimal("-1"));
+        invalidWarehouse.setCreditPerWorkerPerHour(null);
+
+        Map<String, GameProperties.BuildingConfig> customMap = new HashMap<>();
+        customMap.put(" warehouse ", invalidWarehouse);
+        customMap.put("", new GameProperties.BuildingConfig());
+        customMap.put("NULL_VAL", null);
+
+        props.getEconomy().setBuildings(customMap);
+        props.sanitize();
+
+        Map<String, GameProperties.BuildingConfig> result = props.getEconomy().getBuildings();
+        assertEquals(10, result.size());
+
+        GameProperties.BuildingConfig warehouse = result.get("WAREHOUSE");
+        assertEquals(Map.of("MINERALS", new BigDecimal("25")), warehouse.getBaseResourceCosts());
+        assertEquals(new BigDecimal("50"), warehouse.getBaseCreditCost());
+        assertEquals(25, warehouse.getBaseBuildSeconds());
+        assertEquals(1.48, warehouse.getCostMultiplier());
+        assertEquals(1.30, warehouse.getTimeMultiplier());
+        assertEquals(0, warehouse.getBaseEnergyProduction());
+        assertEquals(0, warehouse.getBaseEnergyConsumption());
+        assertEquals(BigDecimal.ZERO, warehouse.getBaseStorageBonus());
+        assertEquals(BigDecimal.ZERO, warehouse.getBaseHousingBonus());
+        assertEquals(BigDecimal.ZERO, warehouse.getBaseJobSlots());
+        assertEquals(BigDecimal.ZERO, warehouse.getCreditPerWorkerPerHour());
+
+        // Null buildings map restores all 10 defaults
+        props.getEconomy().setBuildings(null);
+        props.sanitize();
+        assertEquals(10, props.getEconomy().getBuildings().size());
     }
 }

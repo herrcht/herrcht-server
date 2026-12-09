@@ -3,14 +3,20 @@ package io.github.herrcht.status.web;
 import io.github.herrcht.identity.web.dto.RegisterRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -29,6 +35,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 class StatusAndRegistrationIntegrationTest {
 
+    @TempDir
+    static Path tempDocsDir;
+
+    @DynamicPropertySource
+    static void registerDocsDir(DynamicPropertyRegistry registry) {
+        registry.add("herrcht.server.docs-dir", () -> tempDocsDir.toString());
+    }
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -36,7 +50,7 @@ class StatusAndRegistrationIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Test
-    @DisplayName("Should return server status with validated links and markdown docs")
+    @DisplayName("Should return server status with validated links and default English markdown docs")
     void shouldReturnServerStatus() throws Exception {
         mockMvc.perform(get("/api/status"))
                 .andExpect(status().isOk())
@@ -48,6 +62,26 @@ class StatusAndRegistrationIntegrationTest {
                 .andExpect(jsonPath("$.docs.welcome").isNotEmpty())
                 .andExpect(jsonPath("$.docs.motd").isNotEmpty())
                 .andExpect(jsonPath("$.docs.rules").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("Should return localized docs when available and fallback to 'en' when missing or invalid")
+    void shouldReturnLocalizedStatusDocsWithFallback() throws Exception {
+        Files.writeString(tempDocsDir.resolve("motd.en.md"), "English MOTD");
+        Files.writeString(tempDocsDir.resolve("motd.pt.md"), "MOTD em Português");
+        Files.writeString(tempDocsDir.resolve("rules.en.md"), "English Rules");
+
+        // Requested 'pt': returns motd.pt.md and falls back to rules.en.md
+        mockMvc.perform(get("/api/status").param("language", "pt"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.docs.motd").value("MOTD em Português"))
+                .andExpect(jsonPath("$.docs.rules").value("English Rules"));
+
+        // Requested invalid code: falls back to 'en'
+        mockMvc.perform(get("/api/status").param("language", "invalid-lang"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.docs.motd").value("English MOTD"))
+                .andExpect(jsonPath("$.docs.rules").value("English Rules"));
     }
 
     @Test

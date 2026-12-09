@@ -28,22 +28,32 @@ class ServerDocsAndLinksTest {
     }
 
     @Test
-    @DisplayName("Should generate default docs from JAR examples and escape HTML angle brackets")
-    void shouldGenerateDocsAndEscapeHtml(@TempDir Path tempDir) throws Exception {
+    @DisplayName("Should generate default .en.md docs, serve localized files, fallback to 'en', and escape HTML brackets")
+    void shouldGenerateDocsLocalizeAndEscapeHtml(@TempDir Path tempDir) throws Exception {
         ServerProperties props = new ServerProperties();
         props.setDocsDir(tempDir.toString());
 
         ServerDocsService service = new ServerDocsService(props);
         service.ensureDefaultDocsExist();
 
-        assertTrue(Files.exists(tempDir.resolve("welcome.md")));
-        assertTrue(Files.exists(tempDir.resolve("motd.md")));
-        assertTrue(Files.exists(tempDir.resolve("rules.md")));
+        assertTrue(Files.exists(tempDir.resolve("welcome.en.md")));
+        assertTrue(Files.exists(tempDir.resolve("motd.en.md")));
+        assertTrue(Files.exists(tempDir.resolve("rules.en.md")));
+        assertFalse(Files.exists(tempDir.resolve("welcome.md")));
 
-        // Inject raw HTML tags into external motd.md to verify escaping
-        Files.writeString(tempDir.resolve("motd.md"), "# News <script>alert('xss')</script> > Quote");
+        // Inject raw HTML tags into external motd.en.md to verify escaping
+        Files.writeString(tempDir.resolve("motd.en.md"), "# News <script>alert('xss')</script> > Quote");
+        assertEquals("# News &lt;script&gt;alert('xss')&lt;/script&gt; &gt; Quote", service.getMotd("en"));
 
-        String motd = service.getMotd();
-        assertEquals("# News &lt;script&gt;alert('xss')&lt;/script&gt; &gt; Quote", motd);
+        // Create localized Portuguese MOTD and keep welcome/rules only in English
+        Files.writeString(tempDir.resolve("motd.pt.md"), "# Novidades <em-breve>");
+
+        assertEquals("# Novidades &lt;em-breve&gt;", service.getMotd("pt"));
+        // Missing welcome.pt.md and rules.pt.md must fallback to .en.md
+        assertEquals(service.getWelcome("en"), service.getWelcome("pt"));
+        assertEquals(service.getRules("en"), service.getRules("pt"));
+
+        // Unsupported language falls back to 'en'
+        assertEquals("# News &lt;script&gt;alert('xss')&lt;/script&gt; &gt; Quote", service.getMotd("zz"));
     }
 }

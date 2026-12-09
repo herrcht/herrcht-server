@@ -1,6 +1,7 @@
 package io.github.herrcht.status.web;
 
 import io.github.herrcht.shared.config.ServerProperties;
+import io.github.herrcht.status.domain.SupportedLanguage;
 import io.github.herrcht.status.service.ServerDocsService;
 import io.github.herrcht.status.service.ServerVersionService;
 import io.github.herrcht.status.web.dto.PingResponse;
@@ -25,7 +26,9 @@ public class StatusController {
     private final ServerVersionService versionService;
 
     @GetMapping("/status")
-    public ResponseEntity<ServerStatusResponse> getStatus() {
+    public ResponseEntity<ServerStatusResponse> getStatus(
+            @RequestParam(required = false) String language) {
+        String resolvedLanguage = SupportedLanguage.resolveCode(language);
         var links = serverProperties.getLinks();
         var response = new ServerStatusResponse(
                 serverProperties.getName(),
@@ -37,9 +40,9 @@ public class StatusController {
                         links.getCodeOfConductUrl()
                 ),
                 new ServerStatusResponse.DocsDto(
-                        docsService.getWelcome(),
-                        docsService.getMotd(),
-                        docsService.getRules()
+                        docsService.getWelcome(resolvedLanguage),
+                        docsService.getMotd(resolvedLanguage),
+                        docsService.getRules(resolvedLanguage)
                 )
         );
         return ResponseEntity.ok(response);
@@ -47,7 +50,6 @@ public class StatusController {
 
     @GetMapping("/ping")
     public ResponseEntity<PingResponse> ping(@RequestParam(required = false) Long clientTimestamp) {
-        // Marca o timestamp exato no recebimento da requisição para o cliente calcular o RTT
         Instant receivedAt = Instant.now();
         return ResponseEntity.ok(new PingResponse(clientTimestamp, receivedAt));
     }

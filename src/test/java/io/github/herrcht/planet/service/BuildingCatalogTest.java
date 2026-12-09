@@ -2,6 +2,7 @@ package io.github.herrcht.planet.service;
 
 import io.github.herrcht.planet.domain.BuildingType;
 import io.github.herrcht.planet.domain.ResourceType;
+import io.github.herrcht.shared.config.GameProperties;
 import java.math.BigDecimal;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -57,5 +58,33 @@ class BuildingCatalogTest {
         long fastDuration = factory.upgradeDurationSeconds(0, 10, BigDecimal.ZERO, 3.0);
         assertTrue(normalDuration > 3L);
         assertTrue(fastDuration >= 3L);
+    }
+
+    @Test
+    @DisplayName("Should build catalog from custom GameProperties and ignore unknown resource keys")
+    void shouldBuildFromCustomGameProperties() {
+        GameProperties props = new GameProperties();
+        props.getEconomy().getRules().setLevelGrowthBase(1.25);
+        props.getEconomy().getRules().setAdminCenterSpeedBonusPerLevel(0.10);
+        props.getEconomy().getRules().setMinBuildDurationSeconds(7);
+
+        GameProperties.BuildingConfig powerPlant = props.getEconomy().getBuildings().get("POWER_PLANT");
+        powerPlant.setBaseEnergyProduction(80);
+        powerPlant.setBaseResourceCosts(Map.of(
+                "MINERALS", new BigDecimal("50"),
+                "UNKNOWN_RESOURCE", new BigDecimal("999")
+        ));
+        props.sanitize();
+
+        BuildingCatalog customCatalog = new BuildingCatalog(props);
+
+        assertEquals(1.25, customCatalog.getRules().levelGrowthBase());
+        assertEquals(0.10, customCatalog.getRules().adminCenterSpeedBonusPerLevel());
+        assertEquals(7, customCatalog.getRules().minBuildDurationSeconds());
+
+        BuildingCatalog.BuildingSpec plantSpec = customCatalog.get(BuildingType.POWER_PLANT);
+        assertEquals(80, plantSpec.baseEnergyProduction());
+        assertEquals(Map.of(ResourceType.MINERALS, new BigDecimal("50")), plantSpec.baseResourceCosts());
+        assertEquals(7L, plantSpec.upgradeDurationSeconds(0, 20, BigDecimal.ZERO, 3.0));
     }
 }

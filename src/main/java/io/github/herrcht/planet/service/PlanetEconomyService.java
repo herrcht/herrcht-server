@@ -12,6 +12,7 @@ import io.github.herrcht.planet.domain.ScheduledEvent;
 import io.github.herrcht.planet.repository.PlanetBuildingRepository;
 import io.github.herrcht.planet.repository.PlanetResourceRepository;
 import io.github.herrcht.planet.repository.ScheduledEventRepository;
+import io.github.herrcht.shared.config.GameProperties;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
@@ -21,8 +22,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
-import io.github.herrcht.shared.config.GameProperties;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -30,10 +29,6 @@ public class PlanetEconomyService {
 
     private static final MathContext MC = new MathContext(16, RoundingMode.HALF_UP);
     private static final BigDecimal SECONDS_PER_HOUR = new BigDecimal("3600");
-    private static final BigDecimal FOOD_PER_CAPITA_PER_HOUR = new BigDecimal("0.05");
-    private static final BigDecimal WATER_PER_CAPITA_PER_HOUR = new BigDecimal("0.05");
-    private static final BigDecimal BASE_POP_GROWTH_PER_HOUR = new BigDecimal("0.0021");
-    private static final BigDecimal POP_STARVATION_DECAY_PER_HOUR = new BigDecimal("0.0050");
 
     public record EnergyBalance(int production, int consumption, int net, double efficiency) {}
 
@@ -128,6 +123,8 @@ public class PlanetEconomyService {
     }
 
     private void recalculateRates(Planet planet, List<PlanetResource> resources, Map<BuildingType, Integer> levels) {
+        GameProperties.EconomyRulesConfig rules = gameProperties.getEconomy().getRules();
+
         BigDecimal totalStorage = BigDecimal.ZERO;
         Map<ResourceType, BigDecimal> totalProd = new EnumMap<>(ResourceType.class);
         Map<ResourceType, BigDecimal> totalCons = new EnumMap<>(ResourceType.class);
@@ -152,10 +149,10 @@ public class PlanetEconomyService {
 
         // Consumo demográfico contínuo
         BigDecimal pop = planet.getPopulation();
-        totalCons.merge(ResourceType.FOOD, pop.multiply(FOOD_PER_CAPITA_PER_HOUR, MC), BigDecimal::add);
-        totalCons.merge(ResourceType.WATER, pop.multiply(WATER_PER_CAPITA_PER_HOUR, MC), BigDecimal::add);
+        totalCons.merge(ResourceType.FOOD, pop.multiply(rules.getFoodPerCapitaPerHour(), MC), BigDecimal::add);
+        totalCons.merge(ResourceType.WATER, pop.multiply(rules.getWaterPerCapitaPerHour(), MC), BigDecimal::add);
 
-        BigDecimal effectiveStorage = totalStorage.max(new BigDecimal("500.0000")).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal effectiveStorage = totalStorage.max(rules.getMinStorageCapacity()).setScale(4, RoundingMode.HALF_UP);
 
         for (PlanetResource res : resources) {
             ResourceType type = res.getResourceType();
@@ -221,6 +218,7 @@ public class PlanetEconomyService {
     }
 
     public EnergyBalance calculateEnergyBalance(Map<BuildingType, Integer> levels) {
+        double minEfficiency = gameProperties.getEconomy().getRules().getMinEnergyEfficiency();
         int prod = 0;
         int cons = 0;
         for (Map.Entry<BuildingType, Integer> entry : levels.entrySet()) {
@@ -233,7 +231,7 @@ public class PlanetEconomyService {
         int net = prod - cons;
         double efficiency = 1.0;
         if (net < 0 && cons > 0) {
-            efficiency = Math.max(0.25, (double) prod / (double) cons);
+            efficiency = Math.max(minEfficiency, (double) prod / (double) cons);
         }
         return new EnergyBalance(prod, cons, net, efficiency);
     }
@@ -289,6 +287,8 @@ public class PlanetEconomyService {
                                            EnergyBalance energy,
                                            Map<BuildingType, Integer> levels,
                                            BigDecimal elapsedHours) {
+        GameProperties.EconomyRulesConfig rules = gameProperties.getEconomy().getRules();
+
         PlanetResource food = resourceMap.get(ResourceType.FOOD);
         PlanetResource water = resourceMap.get(ResourceType.WATER);
         boolean hasFood = food != null && food.getAmount().compareTo(BigDecimal.ZERO) > 0;
@@ -300,22 +300,21 @@ public class PlanetEconomyService {
 
         if (hasFood && hasWater && pop.compareTo(housingCap) < 0) {
             BigDecimal moraleMultiplier = planet.getMorale().divide(new BigDecimal("75"), MC);
-            BigDecimal growth = pop.multiply(BASE_POP_GROWTH_PER_HOUR, MC)
+            BigDecimal growth = pop.multiply(rules.getBasePopGrowthPerHour(), MC)
                     .multiply(moraleMultiplier, MC)
                     .multiply(elapsedHours, MC);
             pop = pop.add(growth, MC).min(housingCap);
         } else if (!hasFood || !hasWater) {
-            BigDecimal loss = pop.multiply(POP_STARVATION_DECAY_PER_HOUR, MC).multiply(elapsedHours, MC);
-            pop = pop.subtract(loss, MC).max(new BigDecimal("10.0000"));
+            BigDecimal loss = pop.multiply(rules.getPopStarvationDecayPerHour(), MC).multiply(elapsedHours, MC);
+            pop = pop.subtract(loss, MC).max(rules.getMinPopulation());
         }
         planet.setPopulation(pop.setScale(4, RoundingMode.HALF_UP));
 
-        // Recalcula moral de equilíbrio local
         double morale = 70.0;
         morale += (energy.net() >= 0) ? 10.0 : -25.0;
         morale += hasFood ? 5.0 : -30.0;
         morale += hasWater ? 5.0 : -30.0;
-        morale += (workforce.employmentRate() - 0.5) * 20.0; // -10% (0% emprego) a +10% (100% emprego)
+        morale += (workforce.employmentRate() - 0.5) * 20.0;
 
         double clampedMorale = Math.max(0.0, Math.min(100.0, morale));
         planet.setMorale(BigDecimal.valueOf(clampedMorale).setScale(2, RoundingMode.HALF_UP));
