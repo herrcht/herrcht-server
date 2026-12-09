@@ -1,3 +1,3 @@
 #!/bin/bash
 
-docker build -t herrcht-server:dev .
+docker build -t herrcht-server:dev --no-cache .
