@@ -1,6 +1,7 @@
 package io.github.herrcht.status.web;
 
 import io.github.herrcht.shared.config.ServerProperties;
+import io.github.herrcht.shared.startup.ServerReadinessService;
 import io.github.herrcht.status.domain.SupportedLanguage;
 import io.github.herrcht.status.service.ServerDocsService;
 import io.github.herrcht.status.service.ServerVersionService;
@@ -24,15 +25,17 @@ public class StatusController {
     private final ServerProperties serverProperties;
     private final ServerDocsService docsService;
     private final ServerVersionService versionService;
+    private final ServerReadinessService readinessService;
 
     @GetMapping("/status")
     public ResponseEntity<ServerStatusResponse> getStatus(
             @RequestParam(required = false) String language) {
         String resolvedLanguage = SupportedLanguage.resolveCode(language);
         var links = serverProperties.getLinks();
+        boolean online = readinessService.isReady();
         var response = new ServerStatusResponse(
                 serverProperties.getName(),
-                true,
+                online,
                 serverProperties.isRegistrationEnabled(),
                 new ServerStatusResponse.LinksDto(
                         links.getHomepageUrl(),

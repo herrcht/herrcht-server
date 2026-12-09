@@ -60,9 +60,21 @@ public class PlanetEconomyService {
     }
 
     /**
-     * Materializa o estado econômico do planeta até o instante exato targetTime.
+     * Materializa o estado econômico do planeta até o instante exato targetTime
+     * usando a aceleração atual configurada em GameProperties.
      */
     public void materializeUntil(Civilization civilization, Planet planet, Instant targetTime) {
+        materializeUntil(civilization, planet, targetTime, gameProperties.getAcceleration());
+    }
+
+    /**
+     * Materializa o estado econômico do planeta até o instante exato targetTime
+     * aplicando um fator de aceleração explícito (útil no catch-up histórico de startup).
+     */
+    public void materializeUntil(Civilization civilization,
+                                 Planet planet,
+                                 Instant targetTime,
+                                 double effectiveAcceleration) {
         Instant lastUpdate = planet.getLastUpdatedAt();
         if (!targetTime.isAfter(lastUpdate)) {
             return;
@@ -72,7 +84,7 @@ public class PlanetEconomyService {
         BigDecimal elapsedSeconds = BigDecimal.valueOf(elapsed.getSeconds())
                 .add(BigDecimal.valueOf(elapsed.getNano()).divide(BigDecimal.valueOf(1_000_000_000L), MC));
         BigDecimal elapsedHours = elapsedSeconds.divide(SECONDS_PER_HOUR, MC);
-        elapsedHours = elapsedHours.multiply(BigDecimal.valueOf(gameProperties.getAcceleration()));
+        elapsedHours = elapsedHours.multiply(BigDecimal.valueOf(effectiveAcceleration));
 
         Map<BuildingType, Integer> levels = loadBuildingLevels(planet.getId());
         List<PlanetResource> resources = resourceRepository.findAllByPlanetId(planet.getId());
@@ -163,9 +175,17 @@ public class PlanetEconomyService {
     }
 
     /**
-     * Agenda o próximo evento exato de escassez (RESOURCE_DEPLETED) se algum recurso estiver em déficit.
+     * Agenda o próximo evento exato de escassez (RESOURCE_DEPLETED) se algum recurso estiver em déficit,
+     * usando a aceleração atual configurada em GameProperties.
      */
     public void syncDepletionEvents(Planet planet, Instant now) {
+        syncDepletionEvents(planet, now, gameProperties.getAcceleration());
+    }
+
+    /**
+     * Agenda o próximo evento exato de escassez (RESOURCE_DEPLETED) aplicando um fator de aceleração explícito.
+     */
+    public void syncDepletionEvents(Planet planet, Instant now, double effectiveAcceleration) {
         List<ScheduledEvent> pending = eventRepository.findAllByTargetIdAndStatusOrderByExecuteAtAsc(
                 planet.getId(), EventStatus.PENDING);
 
@@ -193,7 +213,7 @@ public class PlanetEconomyService {
 
             if (netPerHour.compareTo(BigDecimal.ZERO) < 0) {
                 BigDecimal rateOutPerSecond = netPerHour.abs().divide(SECONDS_PER_HOUR, MC);
-                rateOutPerSecond = rateOutPerSecond.multiply(BigDecimal.valueOf(gameProperties.getAcceleration()));
+                rateOutPerSecond = rateOutPerSecond.multiply(BigDecimal.valueOf(effectiveAcceleration));
                 long secondsUntilZero = res.getAmount().divide(rateOutPerSecond, 0, RoundingMode.CEILING).longValue();
                 Instant candidate = now.plusSeconds(Math.max(1L, secondsUntilZero));
 

@@ -1,8 +1,20 @@
 package io.github.herrcht.planet.service;
 
-import io.github.herrcht.planet.domain.*;
+import io.github.herrcht.planet.domain.BuildingType;
+import io.github.herrcht.planet.domain.Civilization;
+import io.github.herrcht.planet.domain.EventStatus;
+import io.github.herrcht.planet.domain.EventType;
+import io.github.herrcht.planet.domain.Planet;
+import io.github.herrcht.planet.domain.PlanetBuilding;
+import io.github.herrcht.planet.domain.PlanetResource;
+import io.github.herrcht.planet.domain.ResourceType;
+import io.github.herrcht.planet.domain.ScheduledEvent;
 import io.github.herrcht.planet.exception.PlanetDomainException;
-import io.github.herrcht.planet.repository.*;
+import io.github.herrcht.planet.repository.CivilizationRepository;
+import io.github.herrcht.planet.repository.PlanetBuildingRepository;
+import io.github.herrcht.planet.repository.PlanetRepository;
+import io.github.herrcht.planet.repository.PlanetResourceRepository;
+import io.github.herrcht.planet.repository.ScheduledEventRepository;
 import io.github.herrcht.shared.config.GameProperties;
 import io.github.herrcht.shared.exception.ErrorCode;
 import org.springframework.stereotype.Service;
@@ -10,7 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.*;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -168,31 +184,56 @@ public class PlanetService {
     }
 
     /**
-     * Processa em ordem cronológica todos os eventos vencidos até 'now' e materializa o estado final.
+     * Processa em ordem cronológica todos os eventos vencidos até 'now' e materializa o estado final
+     * usando a aceleração atual configurada no servidor.
      */
     @Transactional
     public void synchronizePlanetState(Civilization civ, Planet planet, Instant now) {
+        synchronizePlanetStateWithAcceleration(civ, planet, now, gameProperties.getAcceleration());
+    }
+
+    @Transactional
+    public void processSingleEvent(Civilization civ, Planet planet, ScheduledEvent event) {
+        processSingleEventWithAcceleration(civ, planet, event, gameProperties.getAcceleration());
+    }
+
+    /**
+     * Sincroniza o planeta até 'now' usando um fator de aceleração específico
+     * (utilizado no startup para processar o período anterior a uma mudança de aceleração).
+     */
+    @Transactional
+    public void synchronizePlanetStateWithAcceleration(
+            Civilization civ,
+            Planet planet,
+            Instant now,
+            double effectiveAcceleration
+    ) {
         List<ScheduledEvent> dueEvents = eventRepository
                 .findAllByTargetIdAndStatusAndExecuteAtLessThanEqualOrderByExecuteAtAsc(
                         planet.getId(), EventStatus.PENDING, now);
 
         for (ScheduledEvent event : dueEvents) {
-            processSingleEvent(civ, planet, event);
+            processSingleEventWithAcceleration(civ, planet, event, effectiveAcceleration);
         }
 
-        economyService.materializeUntil(civ, planet, now);
+        economyService.materializeUntil(civ, planet, now, effectiveAcceleration);
         civilizationRepository.save(civ);
         planetRepository.save(planet);
         economyService.syncDepletionEvents(planet, now);
     }
 
     @Transactional
-    public void processSingleEvent(Civilization civ, Planet planet, ScheduledEvent event) {
+    public void processSingleEventWithAcceleration(
+            Civilization civ,
+            Planet planet,
+            ScheduledEvent event,
+            double effectiveAcceleration
+    ) {
         if (event.getStatus() != EventStatus.PENDING) {
             return;
         }
         Instant eventTime = event.getExecuteAt();
-        economyService.materializeUntil(civ, planet, eventTime);
+        economyService.materializeUntil(civ, planet, eventTime, effectiveAcceleration);
 
         if (event.getEventType() == EventType.BUILDING_COMPLETE) {
             BuildingType type = extractBuildingType(event.getPayload());
