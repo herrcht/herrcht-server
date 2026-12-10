@@ -14,6 +14,8 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.List;
@@ -38,41 +40,44 @@ public class WorldStartupRunner implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         readinessService.markStarting();
+
         try {
             Instant now = Instant.now();
             AccelerationHistoryService.AccelerationCheckResult check =
                     accelerationHistoryService.evaluateAndRecord(now);
 
             List<Planet> allPlanets = planetRepository.findAll();
+            int processedColonies = 0;
+
+            if (!allPlanets.isEmpty()) {
+                Map<UUID, Civilization> civilizations = civilizationRepository.findAll().stream()
+                        .collect(Collectors.toMap(Civilization::getUserId, Function.identity()));
+
+                for (Planet planet : allPlanets) {
+                    Civilization civ = civilizations.get(planet.getCivilizationUserId());
+                    if (civ == null) {
+                        continue;
+                    }
+
+                    // 1. Processa eventos expirados pendentes e materializa até 'now' usando a aceleração anterior
+                    planetService.synchronizePlanetStateWithAcceleration(
+                            civ, planet, now, check.previousAcceleration());
+
+                    // 2. Se houve mudança de acceleration, recalcula as taxas de produção sob a nova configuração
+                    if (check.changed()) {
+                        economyService.recalculateRates(planet);
+                        planetRepository.save(planet);
+                        economyService.syncDepletionEvents(planet, now);
+                    }
+                    processedColonies++;
+                }
+            }
+
+            registerReadinessAfterCommit();
+
             if (allPlanets.isEmpty()) {
                 log.info("Startup world sync completed: no existing colonies to process.");
-                return;
-            }
-
-            Map<UUID, Civilization> civilizations = civilizationRepository.findAll().stream()
-                    .collect(Collectors.toMap(Civilization::getUserId, Function.identity()));
-
-            int processedColonies = 0;
-            for (Planet planet : allPlanets) {
-                Civilization civ = civilizations.get(planet.getCivilizationUserId());
-                if (civ == null) {
-                    continue;
-                }
-
-                // 1. Processa eventos expirados pendentes e materializa até 'now' usando a aceleração anterior
-                planetService.synchronizePlanetStateWithAcceleration(
-                        civ, planet, now, check.previousAcceleration());
-
-                // 2. Se houve mudança de acceleration, recalcula as taxas de produção sob a nova configuração
-                if (check.changed()) {
-                    economyService.recalculateRates(planet);
-                    planetRepository.save(planet);
-                    economyService.syncDepletionEvents(planet, now);
-                }
-                processedColonies++;
-            }
-
-            if (check.changed()) {
+            } else if (check.changed()) {
                 log.info(
                         "Startup massive recalculation completed across {} colonies ({}x -> {}x).",
                         processedColonies,
@@ -82,7 +87,22 @@ public class WorldStartupRunner implements ApplicationRunner {
             } else {
                 log.info("Startup pending events catch-up completed across {} colonies.", processedColonies);
             }
-        } finally {
+        } catch (RuntimeException ex) {
+            log.error("Critical error during startup world synchronization; keeping server in STARTING (unavailable) state.", ex);
+            throw ex;
+        }
+    }
+
+    private void registerReadinessAfterCommit() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    readinessService.markReady();
+                    log.info("Startup transaction committed. Server is now READY.");
+                }
+            });
+        } else {
             readinessService.markReady();
         }
     }
