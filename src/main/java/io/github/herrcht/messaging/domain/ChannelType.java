@@ -1,4 +1,7 @@
 package io.github.herrcht.messaging.domain;
 
-public class ChannelType {
+public enum ChannelType {
+    DIRECT,
+    SYSTEM,
+    MODERATION_APPEAL
 }

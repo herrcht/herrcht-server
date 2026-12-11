@@ -1,4 +1,6 @@
 package io.github.herrcht.messaging.domain;
 
-public class ThreadStatus {
+public enum ThreadStatus {
+    OPEN,
+    CLOSED
 }

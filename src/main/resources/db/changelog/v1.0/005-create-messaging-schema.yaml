@@ -1,0 +1,188 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-create-messaging-schema
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: message_threads
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: channel_type
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: subject
+                  type: varchar(140)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference_type
+                  type: varchar(40)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: reference_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+              - column:
+                  name: created_by_user_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+              - column:
+                  name: last_message_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+
+        - createIndex:
+            tableName: message_threads
+            indexName: idx_message_threads_channel_status_last
+            columns:
+              - column:
+                  name: channel_type
+              - column:
+                  name: status
+              - column:
+                  name: last_message_at
+
+        - createIndex:
+            tableName: message_threads
+            indexName: idx_message_threads_reference
+            columns:
+              - column:
+                  name: reference_type
+              - column:
+                  name: reference_id
+
+        - createTable:
+            tableName: message_thread_participants
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: thread_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_thread_participants_thread
+                    referencedTableName: message_threads
+                    referencedColumnNames: id
+                    deleteCascade: true
+              - column:
+                  name: user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_read_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: true
+              - column:
+                  name: archived
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: true
+              - column:
+                  name: joined_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+
+        - addUniqueConstraint:
+            tableName: message_thread_participants
+            columnNames: thread_id, user_id
+            constraintName: uk_thread_participant
+
+        - createIndex:
+            tableName: message_thread_participants
+            indexName: idx_thread_participants_user_inbox
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: deleted_at
+              - column:
+                  name: archived
+
+        - createTable:
+            tableName: messages
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: thread_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_messages_thread
+                    referencedTableName: message_threads
+                    referencedColumnNames: id
+                    deleteCascade: true
+              - column:
+                  name: sender_user_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+              - column:
+                  name: sender_type
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: body
+                  type: varchar(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+
+        - createIndex:
+            tableName: messages
+            indexName: idx_messages_thread_created
+            columns:
+              - column:
+                  name: thread_id
+              - column:
+                  name: created_at

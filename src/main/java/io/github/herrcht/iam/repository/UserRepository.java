@@ -22,4 +22,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             String email,
             Pageable pageable
     );
+
+    Optional<User> findByNicknameIgnoreCase(String nickname);
 }

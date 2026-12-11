@@ -1,4 +1,7 @@
 package io.github.herrcht.messaging.domain;
 
-public class ParticipantRole {
+public enum ParticipantRole {
+    PLAYER,
+    MODERATOR,
+    SYSTEM_TARGET
 }

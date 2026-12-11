@@ -2,7 +2,7 @@ package io.github.herrcht.iam.service;
 
 import io.github.herrcht.iam.domain.User;
 import io.github.herrcht.iam.repository.UserRepository;
-import io.github.herrcht.messaging.service.UserIdentityLookup;
+import io.github.herrcht.messaging.UserIdentityLookup;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,5 +50,15 @@ public class IamUserIdentityLookupAdapter implements UserIdentityLookup {
                         User::getId,
                         u -> new UserSummary(u.getId(), u.getNickname())
                 ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UserSummary> findByEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return Optional.empty();
+        }
+        return userRepository.findByEmail(email.trim())
+                .map(u -> new UserSummary(u.getId(), u.getNickname()));
     }
 }

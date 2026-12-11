@@ -33,7 +33,17 @@ public enum ErrorCode {
     SYSTEM_ROLE_MODIFICATION_FORBIDDEN(HttpStatus.FORBIDDEN, "System roles cannot be modified or deleted."),
     ROLE_IN_USE(HttpStatus.CONFLICT, "Cannot delete a role that is currently assigned to users."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested user was not found."),
-    SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested session was not found.");
+    SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested session was not found."),
+
+    // Mensageria & Chat
+    MESSAGE_THREAD_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested message thread was not found."),
+    MESSAGE_THREAD_CLOSED(HttpStatus.CONFLICT, "This message thread is closed and no longer accepts replies."),
+    MESSAGE_RECIPIENT_NOT_FOUND(HttpStatus.NOT_FOUND, "The message recipient could not be found."),
+    SELF_MESSAGE_FORBIDDEN(HttpStatus.BAD_REQUEST, "You cannot send a direct message to yourself."),
+    MESSAGE_THREAD_ACCESS_DENIED(HttpStatus.FORBIDDEN, "You do not have permission to access this message thread."),
+    CHAT_CHANNEL_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested chat channel does not exist."),
+    CHAT_CHANNEL_FORBIDDEN(HttpStatus.FORBIDDEN, "You do not have permission to access this chat channel."),
+    CHAT_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "Real-time chat is currently disabled on this server.");
 
     private final HttpStatus defaultStatus;
     private final String defaultDetail;

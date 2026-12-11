@@ -1,4 +1,18 @@
 package io.github.herrcht.messaging.web.dto;
 
-public class OpenAppealRequest {
-}
+import io.github.herrcht.shared.validation.ValidMessageLength;
+import jakarta.validation.constraints.NotBlank;
+
+import java.util.UUID;
+
+public record OpenAppealRequest(
+        UUID sanctionId,
+
+        @NotBlank(message = "Subject is required.")
+        @ValidMessageLength(type = ValidMessageLength.FieldType.SUBJECT)
+        String subject,
+
+        @NotBlank(message = "Body is required.")
+        @ValidMessageLength(type = ValidMessageLength.FieldType.BODY)
+        String body
+) {}

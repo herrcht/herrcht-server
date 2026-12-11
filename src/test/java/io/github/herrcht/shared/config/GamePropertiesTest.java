@@ -116,8 +116,8 @@ class GamePropertiesTest {
         assertEquals(3, rules.getMinBuildDurationSeconds());
         assertEquals(new BigDecimal("0.05"), rules.getFoodPerCapitaPerHour());
         assertEquals(new BigDecimal("0.05"), rules.getWaterPerCapitaPerHour());
-        assertEquals(new BigDecimal("0.0021"), rules.getBasePopGrowthPerHour());
-        assertEquals(new BigDecimal("0.0050"), rules.getPopStarvationDecayPerHour());
+        assertEquals(new BigDecimal("0.0082"), rules.getBasePopGrowthPerHour());
+        assertEquals(new BigDecimal("0.0195"), rules.getPopStarvationDecayPerHour());
         assertEquals(new BigDecimal("500.0000"), rules.getMinStorageCapacity());
         assertEquals(new BigDecimal("10.0000"), rules.getMinPopulation());
         assertEquals(0.25, rules.getMinEnergyEfficiency());

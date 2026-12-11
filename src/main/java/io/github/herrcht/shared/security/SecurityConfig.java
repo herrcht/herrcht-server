@@ -131,7 +131,8 @@ public class SecurityConfig {
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);
-        source.registerCorsConfiguration("/actuator/health", config); // Opcional: permite healthcheck pelo cliente web
+        source.registerCorsConfiguration("/ws/**", config);
+        source.registerCorsConfiguration("/actuator/health", config);
         return source;
     }
 

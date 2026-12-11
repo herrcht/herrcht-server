@@ -17,5 +17,9 @@ public enum Permission {
     USER_DELETE,
     USER_VIEW_SESSIONS,
     USER_REVOKE_SESSIONS,
-    SERVER_CONFIG_MANAGE
+    SERVER_CONFIG_MANAGE,
+
+    // Mensageria & Moderação
+    MODERATION_APPEAL_MANAGE,
+    CHAT_STAFF_ACCESS,
 }

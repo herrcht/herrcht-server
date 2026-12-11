@@ -1,4 +1,7 @@
 package io.github.herrcht.messaging.domain;
 
-public class SenderType {
+public enum SenderType {
+    PLAYER,
+    MODERATOR,
+    SYSTEM
 }
