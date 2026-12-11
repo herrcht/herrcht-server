@@ -7,3 +7,5 @@ databaseChangeLog:
       file: db/changelog/v1.0/002-planet.yaml
   - include:
       file: db/changelog/v1.0/003-game-acceleration-history.yaml
+  - include:
+      file: db/changelog/v1.0/004-create-rbac.yaml

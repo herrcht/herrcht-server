@@ -2,12 +2,14 @@ package io.github.herrcht.shared.security;
 
 import io.github.herrcht.shared.config.CorsProperties;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -27,26 +29,39 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
     private final RateLimitFilter rateLimitFilter;
+    private final ObjectProvider<AdminShellFilter> adminShellFilterProvider;
 
-    public SecurityConfig(RateLimitFilter rateLimitFilter) {
+    public SecurityConfig(
+            RateLimitFilter rateLimitFilter,
+            ObjectProvider<AdminShellFilter> adminShellFilterProvider
+    ) {
         this.rateLimitFilter = rateLimitFilter;
+        this.adminShellFilterProvider = adminShellFilterProvider;
     }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                .cors(Customizer.withDefaults()) // <-- Faltava registrar o CorsFilter usando o bean corsConfigurationSource
+                .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
-                .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin)) // Para H2 console no dev
+                .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                 )
-                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class);
+
+        AdminShellFilter adminShellFilter = adminShellFilterProvider.getIfAvailable();
+        if (adminShellFilter != null) {
+            http.addFilterBefore(adminShellFilter, RateLimitFilter.class);
+        }
+
+        http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll() // Garante preflight CORS sem 401
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers("/api/status", "/api/ping", "/api/version").permitAll()
                         .requestMatchers("/api/economy/coefficients").permitAll()
@@ -66,6 +81,20 @@ public class SecurityConfig {
                                       "detail": "Authentication is required to access this resource.",
                                       "instance": "%s",
                                       "code": "UNAUTHENTICATED"
+                                    }
+                                    """.formatted(request.getRequestURI()));
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType("application/problem+json");
+                            response.getWriter().write("""
+                                    {
+                                      "type": "/errors/access-denied",
+                                      "title": "Forbidden",
+                                      "status": 403,
+                                      "detail": "You do not have permission to perform this action.",
+                                      "instance": "%s",
+                                      "code": "ACCESS_DENIED"
                                     }
                                     """.formatted(request.getRequestURI()));
                         })

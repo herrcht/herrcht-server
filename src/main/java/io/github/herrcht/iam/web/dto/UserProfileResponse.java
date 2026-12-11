@@ -1,0 +1,47 @@
+package io.github.herrcht.iam.web.dto;
+
+import io.github.herrcht.iam.AuthenticatedUser;
+import io.github.herrcht.iam.Permission;
+import io.github.herrcht.iam.domain.Role;
+import io.github.herrcht.iam.domain.User;
+
+import java.time.OffsetDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+public record UserProfileResponse(
+        UUID id,
+        String nickname,
+        String email,
+        String role,
+        List<String> permissions,
+        OffsetDateTime createdAt
+) {
+    public static UserProfileResponse from(User user) {
+        Role userRole = user.getRole();
+        String roleCode = (userRole != null && userRole.getCode() != null && !userRole.getCode().isBlank())
+                ? userRole.getCode()
+                : AuthenticatedUser.DEFAULT_ROLE_CODE;
+
+        Set<Permission> effective = AuthenticatedUser.resolveEffectivePermissions(
+                roleCode,
+                userRole != null ? userRole.getPermissions() : Set.of()
+        );
+
+        List<String> permissionNames = effective.stream()
+                .map(Permission::name)
+                .sorted(Comparator.naturalOrder())
+                .toList();
+
+        return new UserProfileResponse(
+                user.getId(),
+                user.getNickname(),
+                user.getEmail(),
+                roleCode,
+                permissionNames,
+                user.getCreatedAt()
+        );
+    }
+}

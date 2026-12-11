@@ -1,0 +1,112 @@
+package io.github.herrcht.iam.service;
+
+import io.github.herrcht.iam.Permission;
+import io.github.herrcht.iam.domain.Role;
+import io.github.herrcht.iam.exception.RoleCodeAlreadyInUseException;
+import io.github.herrcht.iam.exception.RoleInUseException;
+import io.github.herrcht.iam.exception.RoleNotFoundException;
+import io.github.herrcht.iam.exception.SystemRoleModificationForbiddenException;
+import io.github.herrcht.iam.repository.RoleRepository;
+import io.github.herrcht.iam.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+
+@Service
+@RequiredArgsConstructor
+public class RoleService {
+
+    private static final Set<Permission> CONSOLIDATION_PERMISSIONS = EnumSet.of(
+            Permission.ROLE_PLAYER,
+            Permission.ROLE_MODERATOR,
+            Permission.ROLE_ADMIN
+    );
+
+    private final RoleRepository roleRepository;
+    private final UserRepository userRepository;
+
+    @Transactional(readOnly = true)
+    public List<Role> listAllRoles() {
+        return roleRepository.findAll(Sort.by(Sort.Order.desc("priority"), Sort.Order.asc("code")));
+    }
+
+    @Transactional(readOnly = true)
+    public Role getRoleById(UUID roleId) {
+        return roleRepository.findById(roleId)
+                .orElseThrow(RoleNotFoundException::new);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Permission> listAssignablePermissions() {
+        return Arrays.stream(Permission.values())
+                .filter(p -> !CONSOLIDATION_PERMISSIONS.contains(p))
+                .toList();
+    }
+
+    @Transactional
+    public Role createRole(String rawCode, String name, String description, int priority, Set<Permission> permissions) {
+        String normalizedCode = normalizeCode(rawCode);
+        if (roleRepository.existsByCode(normalizedCode)) {
+            throw new RoleCodeAlreadyInUseException();
+        }
+
+        Set<Permission> sanitizedPermissions = sanitizeCustomRolePermissions(permissions);
+
+        Role role = Role.builder()
+                .code(normalizedCode)
+                .name(name.trim())
+                .description(description != null ? description.trim() : null)
+                .system(false)
+                .priority(priority)
+                .permissions(sanitizedPermissions)
+                .build();
+
+        return roleRepository.save(role);
+    }
+
+    @Transactional
+    public Role updateRole(UUID roleId, String name, String description, int priority, Set<Permission> permissions) {
+        Role role = getRoleById(roleId);
+        if (role.isSystem()) {
+            throw new SystemRoleModificationForbiddenException();
+        }
+
+        Set<Permission> sanitizedPermissions = sanitizeCustomRolePermissions(permissions);
+
+        role.setName(name.trim());
+        role.setDescription(description != null ? description.trim() : null);
+        role.setPriority(priority);
+        role.getPermissions().clear();
+        role.getPermissions().addAll(sanitizedPermissions);
+
+        return roleRepository.save(role);
+    }
+
+    @Transactional
+    public void deleteRole(UUID roleId) {
+        Role role = getRoleById(roleId);
+        if (role.isSystem()) {
+            throw new SystemRoleModificationForbiddenException();
+        }
+        if (userRepository.existsByRoleId(roleId)) {
+            throw new RoleInUseException();
+        }
+        roleRepository.delete(role);
+    }
+
+    private String normalizeCode(String rawCode) {
+        return rawCode.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private Set<Permission> sanitizeCustomRolePermissions(Set<Permission> permissions) {
+        if (permissions == null || permissions.isEmpty()) {
+            return EnumSet.noneOf(Permission.class);
+        }
+        EnumSet<Permission> copy = EnumSet.copyOf(permissions);
+        copy.removeAll(CONSOLIDATION_PERMISSIONS);
+        return copy;
+    }
+}

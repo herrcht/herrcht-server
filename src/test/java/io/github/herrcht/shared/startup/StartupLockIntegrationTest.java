@@ -1,5 +1,6 @@
 package io.github.herrcht.shared.startup;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +22,11 @@ class StartupLockIntegrationTest {
 
     @Autowired
     private ServerReadinessService readinessService;
+
+    @AfterEach
+    void cleanup() {
+        readinessService.markReady();
+    }
 
     @Test
     @DisplayName("Should return online=false on /api/status and 503 on other /api routes while starting")

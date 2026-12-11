@@ -19,6 +19,8 @@ public class ServerProperties {
 
     private Links links = new Links();
     private RateLimit rateLimit = new RateLimit();
+    private AdminActions admin = new AdminActions();
+    private AdminShell adminShell = new AdminShell();
 
     @Getter
     @Setter
@@ -41,5 +43,22 @@ public class ServerProperties {
                 "172.16.0.0/12",
                 "192.168.0.0/16"
         );
+    }
+
+    @Getter
+    @Setter
+    public static class AdminActions {
+        private boolean userRenameEnabled = true;
+        private boolean userPasswordResetEnabled = false;
+        private boolean userDeleteEnabled = false;
+    }
+
+    @Getter
+    @Setter
+    public static class AdminShell {
+        private boolean enabled = true;
+        private String bindAddress = "127.0.0.1";
+        private int port = 9090;
+        private String tokenFile = "./.data/admin.token";
     }
 }

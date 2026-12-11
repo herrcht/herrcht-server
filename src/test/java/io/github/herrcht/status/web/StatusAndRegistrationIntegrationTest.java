@@ -1,6 +1,7 @@
 package io.github.herrcht.status.web;
 
-import io.github.herrcht.identity.web.dto.RegisterRequest;
+import io.github.herrcht.iam.web.dto.RegisterRequest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -15,6 +16,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -48,6 +50,13 @@ class StatusAndRegistrationIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @AfterEach
+    void cleanup() throws IOException {
+        Files.deleteIfExists(tempDocsDir.resolve("motd.en.md"));
+        Files.deleteIfExists(tempDocsDir.resolve("motd.pt.md"));
+        Files.deleteIfExists(tempDocsDir.resolve("rules.en.md"));
+    }
 
     @Test
     @DisplayName("Should return server status with validated links and default English markdown docs")
@@ -96,7 +105,7 @@ class StatusAndRegistrationIntegrationTest {
     @Test
     @DisplayName("Should return 403 REGISTRATION_DISABLED when registration is disabled")
     void shouldBlockRegistrationWhenDisabled() throws Exception {
-        var req = new RegisterRequest("BlockedUser", "blocked@herrcht.org", "secret123");
+        var req = new RegisterRequest("BlockedUser", "blocked@herrcht.org", "secret1234567");
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

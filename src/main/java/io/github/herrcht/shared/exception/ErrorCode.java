@@ -11,7 +11,7 @@ public enum ErrorCode {
     // Planet / Colony
     CIVILIZATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Civilization not found for the current user."),
     PLANET_NOT_FOUND(HttpStatus.NOT_FOUND, "Planet not found or does not belong to the current user."),
-    BUILDING_UPGRADE_IN_PROGRESS(HttpStatus.CONFLICT, "A building upgrade is already in progress on this planet."),
+    BUILDING_UPGRADE_IN_PROGRESS(HttpStatus.CONFLICT, "A building upgrade is already in progress on this game."),
     INSUFFICIENT_CREDITS(HttpStatus.UNPROCESSABLE_ENTITY, "Insufficient civilization credits to perform this action."),
     INSUFFICIENT_RESOURCE(HttpStatus.UNPROCESSABLE_ENTITY, "Insufficient planetary resource to perform this action."),
 
@@ -21,10 +21,19 @@ public enum ErrorCode {
     RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Please slow down and try again later."),
 
     // Identity
+    ADMIN_USER_DELETION_FORBIDDEN(HttpStatus.FORBIDDEN, "Users with the ADMIN role cannot be deleted."),
     REGISTRATION_DISABLED(HttpStatus.FORBIDDEN, "New account registration is currently disabled on this server."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password."),
     EMAIL_ALREADY_IN_USE(HttpStatus.CONFLICT, "The provided email address is already in use."),
-    NICKNAME_ALREADY_IN_USE(HttpStatus.CONFLICT, "The provided nickname is already in use.");
+    NICKNAME_ALREADY_IN_USE(HttpStatus.CONFLICT, "The provided nickname is already in use."),
+    ACCESS_DENIED(HttpStatus.FORBIDDEN, "You do not have permission to perform this action."),
+    FEATURE_DISABLED(HttpStatus.FORBIDDEN, "This administrative feature is disabled on this server."),
+    ROLE_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested role was not found."),
+    ROLE_CODE_ALREADY_IN_USE(HttpStatus.CONFLICT, "The provided role code is already in use."),
+    SYSTEM_ROLE_MODIFICATION_FORBIDDEN(HttpStatus.FORBIDDEN, "System roles cannot be modified or deleted."),
+    ROLE_IN_USE(HttpStatus.CONFLICT, "Cannot delete a role that is currently assigned to users."),
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested user was not found."),
+    SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested session was not found.");
 
     private final HttpStatus defaultStatus;
     private final String defaultDetail;
