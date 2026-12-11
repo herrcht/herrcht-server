@@ -1,6 +1,7 @@
 package io.github.herrcht.iam.service;
 
 import io.github.herrcht.iam.Permission;
+import io.github.herrcht.iam.SecurityActorResolver;
 import io.github.herrcht.iam.domain.Role;
 import io.github.herrcht.iam.exception.RoleCodeAlreadyInUseException;
 import io.github.herrcht.iam.exception.RoleInUseException;
@@ -9,6 +10,7 @@ import io.github.herrcht.iam.exception.SystemRoleModificationForbiddenException;
 import io.github.herrcht.iam.repository.RoleRepository;
 import io.github.herrcht.iam.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,7 @@ import java.util.*;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class RoleService {
 
     private static final Set<Permission> CONSOLIDATION_PERMISSIONS = EnumSet.of(
@@ -64,13 +67,18 @@ public class RoleService {
                 .permissions(sanitizedPermissions)
                 .build();
 
-        return roleRepository.save(role);
+        Role saved = roleRepository.save(role);
+        log.info("Security audit [ROLE_CREATED]: actor={}, roleId={}, code={}, permissions={}",
+                SecurityActorResolver.currentActor(), saved.getId(), saved.getCode(), saved.getPermissions());
+        return saved;
     }
 
     @Transactional
     public Role updateRole(UUID roleId, String name, String description, int priority, Set<Permission> permissions) {
         Role role = getRoleById(roleId);
         if (role.isSystem()) {
+            log.warn("Security audit [SYSTEM_ROLE_UPDATE_BLOCKED]: actor={}, roleId={}, code={}",
+                    SecurityActorResolver.currentActor(), role.getId(), role.getCode());
             throw new SystemRoleModificationForbiddenException();
         }
 
@@ -82,19 +90,26 @@ public class RoleService {
         role.getPermissions().clear();
         role.getPermissions().addAll(sanitizedPermissions);
 
-        return roleRepository.save(role);
+        Role saved = roleRepository.save(role);
+        log.info("Security audit [ROLE_UPDATED]: actor={}, roleId={}, code={}, permissions={}",
+                SecurityActorResolver.currentActor(), saved.getId(), saved.getCode(), saved.getPermissions());
+        return saved;
     }
 
     @Transactional
     public void deleteRole(UUID roleId) {
         Role role = getRoleById(roleId);
         if (role.isSystem()) {
+            log.warn("Security audit [SYSTEM_ROLE_DELETE_BLOCKED]: actor={}, roleId={}, code={}",
+                    SecurityActorResolver.currentActor(), role.getId(), role.getCode());
             throw new SystemRoleModificationForbiddenException();
         }
         if (userRepository.existsByRoleId(roleId)) {
             throw new RoleInUseException();
         }
         roleRepository.delete(role);
+        log.info("Security audit [ROLE_DELETED]: actor={}, roleId={}, code={}",
+                SecurityActorResolver.currentActor(), roleId, role.getCode());
     }
 
     private String normalizeCode(String rawCode) {

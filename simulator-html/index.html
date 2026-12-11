@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Herrcht — Simulador Econômico & Populacional</title>
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <header class="topbar">
+        <div>
+            <h1>Herrcht — Simulador Econômico</h1>
+            <p>Espelho exato do motor <code>PlanetEconomyService</code> &amp; <code>BuildingCatalog</code></p>
+        </div>
+        <div class="topbar-actions">
+            <button id="btn-preset-v02" class="btn btn-secondary" title="Valores originais (0.0021 / 0.0050)">Preset v0.2.0</button>
+            <button id="btn-preset-v03" class="btn btn-primary" title="Novo padrão 5% a cada 6h (0.0082 / 0.0195)">Preset v0.3.0 (5% / 6h)</button>
+            <button id="btn-export-yaml" class="btn btn-accent">Exportar YAML</button>
+        </div>
+    </header>
+
+    <main class="layout">
+        <!-- COLUNA ESQUERDA: PARÂMETROS E CONSTRUÇÕES -->
+        <aside class="sidebar">
+            <section class="panel">
+                <h2>Simulação &amp; Cenário Inicial</h2>
+                <div class="grid-2">
+                    <label>
+                        Horizonte (horas)
+                        <input type="number" id="sim-hours" value="48" min="1" max="720" step="1" />
+                    </label>
+                    <label>
+                        Passo / Tick (min)
+                        <input type="number" id="sim-step-minutes" value="15" min="1" max="360" step="1" />
+                    </label>
+                    <label>
+                        Aceleração (`acceleration`)
+                        <select id="sim-acceleration">
+                            <option value="0.5">0.5x</option>
+                            <option value="1.0" selected>1.0x</option>
+                            <option value="2.0">2.0x</option>
+                            <option value="3.0">3.0x</option>
+                        </select>
+                    </label>
+                    <label>
+                        Corrupção (`corruption`)
+                        <input type="number" id="sim-corruption" value="0.00" min="0" max="0.95" step="0.05" />
+                    </label>
+                    <label>
+                        População Inicial
+                        <input type="number" id="init-pop" value="100" min="10" max="50000" step="10" />
+                    </label>
+                    <label>
+                        Créditos Iniciais
+                        <input type="number" id="init-credits" value="500" min="0" step="50" />
+                    </label>
+                    <label>
+                        Comida Inicial (`FOOD`)
+                        <input type="number" id="init-food" value="300" min="0" step="50" />
+                    </label>
+                    <label>
+                        Água Inicial (`WATER`)
+                        <input type="number" id="init-water" value="300" min="0" step="50" />
+                    </label>
+                    <label>
+                        Mat. Construção Inicial
+                        <input type="number" id="init-materials" value="400" min="0" step="50" />
+                    </label>
+                    <label>
+                        Minerais Iniciais
+                        <input type="number" id="init-minerals" value="250" min="0" step="50" />
+                    </label>
+                </div>
+            </section>
+
+            <section class="panel">
+                <h2>Regras Econômicas (<code>EconomyRulesConfig</code>)</h2>
+                <div class="grid-2">
+                    <label>
+                        <code>basePopGrowthPerHour</code>
+                        <input type="number" id="rule-pop-growth" value="0.0082" min="0" max="1" step="0.0001" />
+                    </label>
+                    <label>
+                        <code>popStarvationDecayPerHour</code>
+                        <input type="number" id="rule-pop-decay" value="0.0195" min="0" max="1" step="0.0001" />
+                    </label>
+                    <label>
+                        <code>foodPerCapitaPerHour</code>
+                        <input type="number" id="rule-food-pc" value="0.05" min="0" max="5" step="0.01" />
+                    </label>
+                    <label>
+                        <code>waterPerCapitaPerHour</code>
+                        <input type="number" id="rule-water-pc" value="0.05" min="0" max="5" step="0.01" />
+                    </label>
+                    <label>
+                        <code>levelGrowthBase</code>
+                        <input type="number" id="rule-level-growth" value="1.12" min="1.0" max="3.0" step="0.01" />
+                    </label>
+                    <label>
+                        <code>adminCenterSpeedBonus</code>
+                        <input type="number" id="rule-admin-speed" value="0.08" min="0" max="2.0" step="0.01" />
+                    </label>
+                    <label>
+                        <code>minStorageCapacity</code>
+                        <input type="number" id="rule-min-storage" value="500" min="100" step="100" />
+                    </label>
+                    <label>
+                        <code>minEnergyEfficiency</code>
+                        <input type="number" id="rule-min-energy" value="0.25" min="0.05" max="1.0" step="0.05" />
+                    </label>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-header-inline">
+                    <h2>Níveis das Construções</h2>
+                    <button id="btn-reset-buildings" class="btn btn-small">Starter Padrão</button>
+                </div>
+                <div id="buildings-list" class="buildings-list"></div>
+            </section>
+        </aside>
+
+        <!-- COLUNA DIREITA: KPIs, GRÁFICOS E TABELA -->
+        <section class="content">
+            <!-- KPIs instantâneos -->
+            <div class="kpi-grid" id="kpi-grid"></div>
+
+            <!-- Gráfico Populacional e Moral -->
+            <div class="panel chart-panel">
+                <div class="chart-header">
+                    <h2>Curva Populacional, Capacidade Habitacional &amp; Moral</h2>
+                    <div class="legend">
+                        <span><i class="dot" style="background:#38bdf8"></i>População</span>
+                        <span><i class="dot" style="background:#94a3b8"></i>Cap. Habitacional</span>
+                        <span><i class="dot" style="background:#f59e0b"></i>Moral (%)</span>
+                    </div>
+                </div>
+                <canvas id="chart-population" width="900" height="270"></canvas>
+            </div>
+
+            <!-- Gráfico de Recursos -->
+            <div class="panel chart-panel">
+                <div class="chart-header">
+                    <h2>Evolução dos Estoques de Recursos &amp; Armazenamento</h2>
+                    <div class="legend">
+                        <span><i class="dot" style="background:#4ade80"></i>Comida</span>
+                        <span><i class="dot" style="background:#22d3ee"></i>Água</span>
+                        <span><i class="dot" style="background:#fb923c"></i>Mat. Construção</span>
+                        <span><i class="dot" style="background:#c084fc"></i>Minerais</span>
+                        <span><i class="dot" style="background:#64748b"></i>Teto Armazém</span>
+                    </div>
+                </div>
+                <canvas id="chart-resources" width="900" height="270"></canvas>
+            </div>
+
+            <!-- Gráfico de Créditos -->
+            <div class="panel chart-panel">
+                <div class="chart-header">
+                    <h2>Acumulação de Créditos da Civilização</h2>
+                    <div class="legend">
+                        <span><i class="dot" style="background:#facc15"></i>Créditos Totais</span>
+                    </div>
+                </div>
+                <canvas id="chart-credits" width="900" height="220"></canvas>
+            </div>
+
+            <!-- Tabela de Custos & Tempos de Upgrade para o próximo nível -->
+            <div class="panel">
+                <h2>Custos &amp; Tempos de Melhoria (Próximo Nível)</h2>
+                <div class="table-wrap">
+                    <table id="upgrade-table">
+                        <thead>
+                            <tr>
+                                <th>Construção</th>
+                                <th>Nível Atual</th>
+                                <th>Prod / Cons (Nível Atual)</th>
+                                <th>Custo Próximo Nível</th>
+                                <th>Créditos</th>
+                                <th>Tempo Obra</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal Exportar YAML -->
+    <div id="yaml-modal" class="modal hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Configuração YAML (<code>application.yml</code>)</h3>
+                <button id="btn-close-modal" class="btn btn-small">Fechar</button>
+            </div>
+            <pre id="yaml-output"></pre>
+            <div class="modal-footer">
+                <button id="btn-copy-yaml" class="btn btn-primary">Copiar YAML</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="simulator.js"></script>
+</body>
+</html>

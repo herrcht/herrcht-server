@@ -3,8 +3,12 @@ package io.github.herrcht.shared.web;
 import io.github.herrcht.shared.exception.DomainException;
 import io.github.herrcht.shared.exception.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -16,12 +20,17 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
+@Slf4j
 public class GlobalExceptionHandler {
 
     private static final String ERROR_TYPE_BASE = "/errors/";
 
     @ExceptionHandler(DomainException.class)
     public ProblemDetail handleDomainException(DomainException ex, HttpServletRequest request) {
+        if (isAdministrativePath(request.getRequestURI())) {
+            log.warn("Security audit [ADMIN_OPERATION_FAILED]: actor={}, method={}, path={}, code={}",
+                    resolveActorName(), request.getMethod(), request.getRequestURI(), ex.getErrorCode());
+        }
         return buildProblemDetail(ex.getErrorCode(), ex.getMessage(), request);
     }
 
@@ -44,12 +53,22 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
-    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
-    public ProblemDetail handleAccessDeniedException(
-            org.springframework.security.access.AccessDeniedException ex,
-            HttpServletRequest request
-    ) {
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDeniedException(AccessDeniedException ex, HttpServletRequest request) {
+        log.warn("Security audit [ACCESS_DENIED]: actor={}, method={}, path={}, remoteAddr={}",
+                resolveActorName(), request.getMethod(), request.getRequestURI(), request.getRemoteAddr());
         return buildProblemDetail(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.getDefaultDetail(), request);
+    }
+
+    private String resolveActorName() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return (authentication != null && authentication.isAuthenticated())
+                ? authentication.getName()
+                : "anonymous";
+    }
+
+    private boolean isAdministrativePath(String path) {
+        return path.startsWith("/api/iam/users") || path.startsWith("/api/iam/roles");
     }
 
     private ProblemDetail buildProblemDetail(ErrorCode errorCode, String detail, HttpServletRequest request) {

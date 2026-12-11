@@ -21,6 +21,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -30,6 +32,7 @@ import java.util.List;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
+@Slf4j
 public class SecurityConfig {
 
     private final RateLimitFilter rateLimitFilter;
@@ -71,6 +74,7 @@ public class SecurityConfig {
                 )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
+                            log.warn("Security audit [AUTHENTICATION_REQUIRED]: method={}, path={}, remoteAddr={}", request.getMethod(), request.getRequestURI(), request.getRemoteAddr());
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             response.setContentType("application/problem+json");
                             response.getWriter().write("""
@@ -85,6 +89,12 @@ public class SecurityConfig {
                                     """.formatted(request.getRequestURI()));
                         })
                         .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            var authentication = SecurityContextHolder.getContext().getAuthentication();
+                            String actor = (authentication != null && authentication.isAuthenticated())
+                                    ? authentication.getName()
+                                    : "anonymous";
+                            log.warn("Security audit [ACCESS_DENIED]: actor={}, method={}, path={}, remoteAddr={}",
+                                    actor, request.getMethod(), request.getRequestURI(), request.getRemoteAddr());
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                             response.setContentType("application/problem+json");
                             response.getWriter().write("""

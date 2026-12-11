@@ -29,7 +29,7 @@ public class AccelerationHistoryService {
             GameAccelerationHistory initial = new GameAccelerationHistory(
                     UUID.randomUUID(), configured, null, now);
             historyRepository.save(initial);
-            log.info("Recorded initial game acceleration history: {}x", configured);
+            log.info("Economy audit [GAME_ACCELERATION_INITIALIZED]: acceleration={}x", configured);
             return new AccelerationCheckResult(configured, configured, false, true);
         }
 
@@ -40,7 +40,7 @@ public class AccelerationHistoryService {
             GameAccelerationHistory entry = new GameAccelerationHistory(
                     UUID.randomUUID(), configured, previous, now);
             historyRepository.save(entry);
-            log.info("Game acceleration change detected: {}x -> {}x", previous, configured);
+            log.info("Economy audit [GAME_ACCELERATION_CHANGED]: from={}x, to={}x", previous, configured);
         }
 
         return new AccelerationCheckResult(previous, configured, changed, false);

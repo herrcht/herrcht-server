@@ -18,6 +18,7 @@ import io.github.herrcht.iam.web.dto.UserProfileResponse;
 import io.github.herrcht.shared.exception.DomainException;
 import io.github.herrcht.shared.validation.NamingRules;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -25,12 +26,14 @@ import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AdminCommandExecutor {
@@ -42,21 +45,61 @@ public class AdminCommandExecutor {
     private final RoleRepository roleRepository;
 
     public AdminCommandResult execute(AdminCommandRequest request) {
-        try {
-            String resource = request.resource().toLowerCase(Locale.ROOT);
-            String action = request.action().toLowerCase(Locale.ROOT);
+        String resource = request.resource().toLowerCase(Locale.ROOT);
+        String action = request.action().toLowerCase(Locale.ROOT);
+        List<String> sanitizedArgs = sanitizeArgs(resource, action, request.args());
+        Map<String, String> sanitizedOptions = sanitizeOptions(request.options());
 
-            return switch (resource) {
+        try {
+            AdminCommandResult result = switch (resource) {
                 case "user" -> executeUserCommand(action, request.args(), request.options());
                 case "role" -> executeRoleCommand(action, request.args(), request.options());
                 case "session" -> executeSessionCommand(action, request.args(), request.options());
                 default -> AdminCommandResult.error("Unknown resource: " + resource + ". Expected: user, role, session.");
             };
+
+            if (result.success()) {
+                log.info("Security audit [ADMIN_SHELL_COMMAND]: resource={}, action={}, args={}, options={}",
+                        resource, action, sanitizedArgs, sanitizedOptions);
+            } else {
+                log.warn("Security audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, reason={}",
+                        resource, action, sanitizedArgs, sanitizedOptions, result.message());
+            }
+            return result;
         } catch (DomainException ex) {
+            log.warn("Security audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, code={}",
+                    resource, action, sanitizedArgs, sanitizedOptions, ex.getErrorCode().name());
             return AdminCommandResult.error("[" + ex.getErrorCode().name() + "] " + ex.getMessage());
         } catch (IllegalArgumentException ex) {
+            log.warn("Security audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, reason=VALIDATION_ERROR",
+                    resource, action, sanitizedArgs, sanitizedOptions);
             return AdminCommandResult.error("Validation error: " + ex.getMessage());
         }
+    }
+
+    private List<String> sanitizeArgs(String resource, String action, List<String> args) {
+        if (args == null || args.isEmpty()) {
+            return List.of();
+        }
+        if ("user".equals(resource) && "reset-password".equals(action) && args.size() >= 2) {
+            return List.of(args.get(0), "***");
+        }
+        return args;
+    }
+
+    private Map<String, String> sanitizeOptions(Map<String, String> options) {
+        if (options == null || options.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> sanitized = new LinkedHashMap<>();
+        options.forEach((key, value) -> {
+            if ("password".equalsIgnoreCase(key) || "token".equalsIgnoreCase(key)) {
+                sanitized.put(key, "***");
+            } else {
+                sanitized.put(key, value);
+            }
+        });
+        return sanitized;
     }
 
     // =========================================================================

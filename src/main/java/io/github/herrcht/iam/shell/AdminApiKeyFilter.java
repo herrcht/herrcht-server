@@ -8,6 +8,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -17,6 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.List;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AdminApiKeyFilter extends OncePerRequestFilter implements AdminShellFilter {
@@ -39,6 +41,8 @@ public class AdminApiKeyFilter extends OncePerRequestFilter implements AdminShel
 
         // 1. Bloqueia acesso a /internal/admin pela porta pública (8080)
         if (!isAdminPort && isAdminPath) {
+            log.warn("Security audit [ADMIN_PUBLIC_PORT_PROBE]: method={}, path={}, remoteAddr={}",
+                    request.getMethod(), uri, request.getRemoteAddr());
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
@@ -52,6 +56,8 @@ public class AdminApiKeyFilter extends OncePerRequestFilter implements AdminShel
 
             String providedKey = request.getHeader(ADMIN_KEY_HEADER);
             if (!tokenManager.isValidToken(providedKey)) {
+                log.warn("Security audit [ADMIN_API_UNAUTHORIZED]: method={}, path={}, remoteAddr={}",
+                        request.getMethod(), uri, request.getRemoteAddr());
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType("application/problem+json");
                 response.getWriter().write("""

@@ -217,8 +217,8 @@ public class GameProperties {
         private int minBuildDurationSeconds = 3;
         private BigDecimal foodPerCapitaPerHour = new BigDecimal("0.05");
         private BigDecimal waterPerCapitaPerHour = new BigDecimal("0.05");
-        private BigDecimal basePopGrowthPerHour = new BigDecimal("0.0021");
-        private BigDecimal popStarvationDecayPerHour = new BigDecimal("0.0050");
+        private BigDecimal basePopGrowthPerHour = new BigDecimal("0.0082");
+        private BigDecimal popStarvationDecayPerHour = new BigDecimal("0.0195");
         private BigDecimal minStorageCapacity = new BigDecimal("500.0000");
         private BigDecimal minPopulation = new BigDecimal("10.0000");
         private double minEnergyEfficiency = 0.25;
@@ -235,8 +235,8 @@ public class GameProperties {
             }
             foodPerCapitaPerHour = nonNegativeOrDefault(foodPerCapitaPerHour, new BigDecimal("0.05"));
             waterPerCapitaPerHour = nonNegativeOrDefault(waterPerCapitaPerHour, new BigDecimal("0.05"));
-            basePopGrowthPerHour = nonNegativeOrDefault(basePopGrowthPerHour, new BigDecimal("0.0021"));
-            popStarvationDecayPerHour = nonNegativeOrDefault(popStarvationDecayPerHour, new BigDecimal("0.0050"));
+            basePopGrowthPerHour = nonNegativeOrDefault(basePopGrowthPerHour, new BigDecimal("0.0082"));
+            popStarvationDecayPerHour = nonNegativeOrDefault(popStarvationDecayPerHour, new BigDecimal("0.0195"));
             minStorageCapacity = nonNegativeOrDefault(minStorageCapacity, new BigDecimal("500.0000"));
             minPopulation = nonNegativeOrDefault(minPopulation, new BigDecimal("10.0000"));
             if (minEnergyEfficiency < 0.05 || minEnergyEfficiency > 1.0) {

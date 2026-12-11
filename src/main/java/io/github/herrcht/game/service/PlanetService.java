@@ -5,6 +5,7 @@ import io.github.herrcht.game.exception.PlanetDomainException;
 import io.github.herrcht.game.repository.*;
 import io.github.herrcht.shared.config.GameProperties;
 import io.github.herrcht.shared.exception.ErrorCode;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +15,7 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@Slf4j
 @Service
 public class PlanetService {
 
@@ -60,10 +62,14 @@ public class PlanetService {
         Planet planet = planetRepository.findByIdAndCivilizationUserId(planetId, userId)
                 .orElseThrow(() -> new PlanetDomainException(ErrorCode.PLANET_NOT_FOUND));
 
-        planet.setName(newName.trim());
+        String previousName = planet.getName();
+        String trimmedName = newName.trim();
+        planet.setName(trimmedName);
         planetRepository.save(planet);
 
         synchronizePlanetState(civ, planet, now);
+        log.info("Economy audit [PLANET_RENAMED]: userId={}, planetId={}, from={}, to={}",
+                userId, planetId, previousName, trimmedName);
         return buildSnapshot(civ, planet, now);
     }
 
@@ -111,6 +117,8 @@ public class PlanetService {
         // 2. Verifica se já existe obra em andamento neste planeta
         if (eventRepository.existsByTargetIdAndEventTypeAndStatus(
                 planet.getId(), EventType.BUILDING_COMPLETE, EventStatus.PENDING)) {
+            log.warn("Economy audit [BUILDING_UPGRADE_REJECTED]: userId={}, planetId={}, building={}, reason={}",
+                    userId, planetId, buildingType, ErrorCode.BUILDING_UPGRADE_IN_PROGRESS.name());
             throw new PlanetDomainException(ErrorCode.BUILDING_UPGRADE_IN_PROGRESS);
         }
 
@@ -124,6 +132,8 @@ public class PlanetService {
 
         // 3. Valida créditos globais e recursos planetários
         if (civ.getCredits().compareTo(creditCost) < 0) {
+            log.warn("Economy audit [BUILDING_UPGRADE_REJECTED]: userId={}, planetId={}, building={}, level={}, reason={}, requiredCredits={}, availableCredits={}",
+                    userId, planetId, buildingType, currentLevel + 1, ErrorCode.INSUFFICIENT_CREDITS.name(), creditCost, civ.getCredits());
             throw new PlanetDomainException(ErrorCode.INSUFFICIENT_CREDITS);
         }
 
@@ -131,6 +141,9 @@ public class PlanetService {
         for (PlanetResource res : resources) {
             BigDecimal required = resourceCosts.getOrDefault(res.getResourceType(), BigDecimal.ZERO);
             if (res.getAmount().compareTo(required) < 0) {
+                log.warn("Economy audit [BUILDING_UPGRADE_REJECTED]: userId={}, planetId={}, building={}, level={}, reason={}, resource={}, required={}, available={}",
+                        userId, planetId, buildingType, currentLevel + 1, ErrorCode.INSUFFICIENT_RESOURCE.name(),
+                        res.getResourceType(), required, res.getAmount());
                 throw new PlanetDomainException(ErrorCode.INSUFFICIENT_RESOURCE);
             }
         }
@@ -162,6 +175,9 @@ public class PlanetService {
                 finishesAt,
                 now
         ));
+
+        log.info("Economy audit [BUILDING_UPGRADE_STARTED]: userId={}, planetId={}, building={}, fromLevel={}, toLevel={}, creditCost={}, resourceCosts={}, remainingCredits={}, finishesAt={}",
+                userId, planetId, buildingType, currentLevel, currentLevel + 1, creditCost, resourceCosts, civ.getCredits(), finishesAt);
 
         economyService.syncDepletionEvents(planet, now);
         return buildSnapshot(civ, planet, now);
@@ -225,6 +241,8 @@ public class PlanetService {
                     .orElseGet(() -> new PlanetBuilding(UUID.randomUUID(), planet.getId(), type, 0));
             building.setLevel(building.getLevel() + 1);
             buildingRepository.save(building);
+            log.info("Economy audit [BUILDING_COMPLETED]: userId={}, planetId={}, building={}, newLevel={}",
+                    civ.getUserId(), planet.getId(), type, building.getLevel());
         }
 
         // Recalcula taxas com o novo estado (pós-construção ou pós-escassez)
@@ -285,6 +303,8 @@ public class PlanetService {
 
         economyService.recalculateRates(capital);
         economyService.syncDepletionEvents(capital, now);
+        log.info("Economy audit [COLONY_INITIALIZED]: userId={}, planetId={}, planetName={}, credits={}, population={}",
+                userId, planetId, capitalName, civ.getCredits(), capital.getPopulation());
         return civ;
     }
 

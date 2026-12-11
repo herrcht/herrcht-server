@@ -2,6 +2,7 @@ package io.github.herrcht.iam.service;
 
 import io.github.herrcht.iam.AuthenticatedUser;
 import io.github.herrcht.iam.Permission;
+import io.github.herrcht.iam.SecurityActorResolver;
 import io.github.herrcht.iam.domain.Role;
 import io.github.herrcht.iam.domain.User;
 import io.github.herrcht.iam.exception.*;
@@ -11,6 +12,7 @@ import io.github.herrcht.iam.web.dto.ChangeNickname;
 import io.github.herrcht.iam.web.dto.UserProfileResponse;
 import io.github.herrcht.shared.config.ServerProperties;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -21,6 +23,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class UserService {
 
     private final UserRepository userRepository;
@@ -40,7 +43,7 @@ public class UserService {
     @Transactional
     public UserProfileResponse changeNickname(UUID userId, ChangeNickname request) {
         User user = findUserOrThrow(userId);
-        return applyNicknameChange(user, request.nickname());
+        return applyNicknameChange(user, request.nickname(), false);
     }
 
     // --- Operações Administrativas ---
@@ -82,12 +85,16 @@ public class UserService {
                 .role(resolvedRole)
                 .build();
 
-        return UserProfileResponse.from(userRepository.save(user));
+        User saved = userRepository.save(user);
+        log.info("Security audit [USER_CREATED]: actor={}, userId={}, role={}",
+                SecurityActorResolver.currentActor(), saved.getId(), resolvedRole == null ? "PLAYER" : resolvedRole.getCode());
+        return UserProfileResponse.from(saved);
     }
 
     @Transactional
     public UserProfileResponse assignRole(UUID targetUserId, UUID roleId) {
         User user = findUserOrThrow(targetUserId);
+        String previousRole = user.getRole() == null ? "PLAYER" : user.getRole().getCode();
         Role resolvedRole = resolveRoleForAssignment(roleId);
 
         user.setRole(resolvedRole);
@@ -95,6 +102,8 @@ public class UserService {
 
         // Revoga sessões ativas para que novas permissões/restrições entrem em vigor imediatamente
         sessionService.revokeAllByPrincipalEmail(saved.getEmail());
+        log.info("Security audit [USER_ROLE_ASSIGNED]: actor={}, userId={}, fromRole={}, toRole={}",
+                SecurityActorResolver.currentActor(), saved.getId(), previousRole, resolvedRole == null ? "PLAYER" : resolvedRole.getCode());
 
         return UserProfileResponse.from(saved);
     }
@@ -102,15 +111,19 @@ public class UserService {
     @Transactional
     public UserProfileResponse adminChangeNickname(UUID targetUserId, String newNickname) {
         if (!serverProperties.getAdmin().isUserRenameEnabled()) {
+            log.warn("Security audit [ADMIN_USER_RENAME_BLOCKED]: actor={}, targetUserId={}, reason=FEATURE_DISABLED",
+                    SecurityActorResolver.currentActor(), targetUserId);
             throw new AdminFeatureDisabledException();
         }
         User user = findUserOrThrow(targetUserId);
-        return applyNicknameChange(user, newNickname);
+        return applyNicknameChange(user, newNickname, true);
     }
 
     @Transactional
     public void adminResetPassword(UUID targetUserId, String newRawPassword) {
         if (!serverProperties.getAdmin().isUserPasswordResetEnabled()) {
+            log.warn("Security audit [ADMIN_PASSWORD_RESET_BLOCKED]: actor={}, targetUserId={}, reason=FEATURE_DISABLED",
+                    SecurityActorResolver.currentActor(), targetUserId);
             throw new AdminFeatureDisabledException();
         }
         User user = findUserOrThrow(targetUserId);
@@ -119,21 +132,29 @@ public class UserService {
 
         // Derruba sessões ativas comprometidas/antigas após reset de senha
         sessionService.revokeAllByPrincipalEmail(user.getEmail());
+        log.info("Security audit [USER_PASSWORD_RESET]: actor={}, targetUserId={}",
+                SecurityActorResolver.currentActor(), user.getId());
     }
 
     @Transactional
     public void deleteUser(UUID targetUserId) {
         if (!serverProperties.getAdmin().isUserDeleteEnabled()) {
+            log.warn("Security audit [ADMIN_USER_DELETE_BLOCKED]: actor={}, targetUserId={}, reason=FEATURE_DISABLED",
+                    SecurityActorResolver.currentActor(), targetUserId);
             throw new AdminFeatureDisabledException();
         }
         User user = findUserOrThrow(targetUserId);
         if (isAdminUser(user)) {
+            log.warn("Security audit [ADMIN_USER_DELETE_BLOCKED]: actor={}, targetUserId={}, reason=ADMIN_PROTECTED",
+                    SecurityActorResolver.currentActor(), targetUserId);
             throw new AdminUserDeletionForbiddenException();
         }
 
         String email = user.getEmail();
         userRepository.delete(user);
         sessionService.revokeAllByPrincipalEmail(email);
+        log.info("Security audit [USER_DELETED]: actor={}, targetUserId={}",
+                SecurityActorResolver.currentActor(), targetUserId);
     }
 
     private boolean isAdminUser(User user) {
@@ -165,13 +186,17 @@ public class UserService {
         return role;
     }
 
-    private UserProfileResponse applyNicknameChange(User user, String rawNickname) {
+    private UserProfileResponse applyNicknameChange(User user, String rawNickname, boolean administrative) {
         String normalizedNickname = rawNickname.trim();
         if (!user.getNickname().equals(normalizedNickname)
                 && userRepository.existsByNickname(normalizedNickname)) {
             throw new NicknameAlreadyInUseException();
         }
         user.setNickname(normalizedNickname);
-        return UserProfileResponse.from(userRepository.save(user));
+        User saved = userRepository.save(user);
+        String event = administrative ? "ADMIN_USER_NICKNAME_CHANGED" : "USER_NICKNAME_CHANGED";
+        log.info("Security audit [{}]: actor={}, targetUserId={}",
+                event, SecurityActorResolver.currentActor(), saved.getId());
+        return UserProfileResponse.from(saved);
     }
 }

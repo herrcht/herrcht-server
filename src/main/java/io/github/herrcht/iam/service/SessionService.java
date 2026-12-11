@@ -5,6 +5,7 @@ import io.github.herrcht.iam.exception.SessionNotFoundException;
 import io.github.herrcht.iam.exception.UserNotFoundException;
 import io.github.herrcht.iam.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SessionService {
 
     private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
@@ -38,9 +40,12 @@ public class SessionService {
     public void revokeOwnSession(String userEmail, String targetSessionId) {
         Map<String, ? extends Session> sessions = sessionRepository.findByPrincipalName(userEmail.trim().toLowerCase());
         if (!sessions.containsKey(targetSessionId)) {
+            log.warn("Security audit [SESSION_REVOKE_REJECTED]: principal={}, reason=SESSION_NOT_FOUND",
+                    principalReference(userEmail));
             throw new SessionNotFoundException();
         }
         sessionRepository.deleteById(targetSessionId);
+        log.info("Security audit [SESSION_REVOKED]: principal={}, scope=single", principalReference(userEmail));
     }
 
     public int revokeAllOtherOwnSessions(String userEmail, String currentSessionId) {
@@ -52,6 +57,8 @@ public class SessionService {
                 revoked++;
             }
         }
+        log.info("Security audit [SESSIONS_REVOKED]: principal={}, scope=other, count={}",
+                principalReference(userEmail), revoked);
         return revoked;
     }
 
@@ -68,7 +75,15 @@ public class SessionService {
         for (String sessionId : sessions.keySet()) {
             sessionRepository.deleteById(sessionId);
         }
+        if (count > 0) {
+            log.info("Security audit [SESSIONS_REVOKED]: principal={}, scope=all, count={}",
+                    principalReference(email), count);
+        }
         return count;
+    }
+
+    private String principalReference(String email) {
+        return Integer.toHexString(email.trim().toLowerCase().hashCode());
     }
 
     private List<SessionSummary> listByPrincipalEmail(String email, String currentSessionId) {

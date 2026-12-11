@@ -47,6 +47,8 @@ public class PlanetEventWorker {
                 if (planet == null) {
                     event.setStatus(EventStatus.CANCELLED);
                     eventRepository.save(event);
+                    log.warn("Economy audit [SCHEDULED_EVENT_CANCELLED]: eventId={}, targetId={}, eventType={}, reason=PLANET_NOT_FOUND",
+                            event.getId(), event.getTargetId(), event.getEventType());
                     continue;
                 }
                 Civilization civ = civilizationRepository.findById(planet.getCivilizationUserId()).orElse(null);

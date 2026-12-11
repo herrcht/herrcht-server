@@ -5,6 +5,7 @@ import io.github.herrcht.game.repository.PlanetBuildingRepository;
 import io.github.herrcht.game.repository.PlanetResourceRepository;
 import io.github.herrcht.game.repository.ScheduledEventRepository;
 import io.github.herrcht.shared.config.GameProperties;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -18,6 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @Service
+@Slf4j
 public class PlanetEconomyService {
 
     private static final MathContext MC = new MathContext(16, RoundingMode.HALF_UP);
@@ -87,18 +89,24 @@ public class PlanetEconomyService {
         Map<ResourceType, PlanetResource> resourceMap = new EnumMap<>(ResourceType.class);
         for (PlanetResource res : resources) {
             resourceMap.put(res.getResourceType(), res);
+            BigDecimal previousAmount = res.getAmount();
             BigDecimal effectiveProduction = res.getProductionPerHour().multiply(efficiency, MC);
             BigDecimal netPerHour = effectiveProduction.subtract(res.getConsumptionPerHour(), MC);
             BigDecimal delta = netPerHour.multiply(elapsedHours, MC);
 
-            BigDecimal updated = res.getAmount().add(delta, MC);
+            BigDecimal updated = previousAmount.add(delta, MC);
             if (updated.compareTo(BigDecimal.ZERO) < 0) {
                 updated = BigDecimal.ZERO;
             } else if (updated.compareTo(res.getStorageCapacity()) > 0
-                    && res.getAmount().compareTo(res.getStorageCapacity()) <= 0) {
+                    && previousAmount.compareTo(res.getStorageCapacity()) <= 0) {
                 updated = res.getStorageCapacity();
             }
             res.setAmount(updated.setScale(4, RoundingMode.HALF_UP));
+
+            if (previousAmount.compareTo(BigDecimal.ZERO) > 0 && res.getAmount().compareTo(BigDecimal.ZERO) == 0) {
+                log.warn("Economy audit [RESOURCE_DEPLETED]: planetId={}, resource={}",
+                        planet.getId(), res.getResourceType());
+            }
         }
 
         WorkforceSummary workforceBefore = calculateWorkforce(planet, levels);
