@@ -14,7 +14,9 @@ FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
 ENV SPRING_PROFILES_ACTIVE=docker
-ENV HERRCHT_CORS_ALLOWED_ORIGINS=https://herrcht.github.io
+ENV HERRCHT_CORS_ALLOWED_ORIGINS=https://herrcht.fgd-sys.site
+ENV HERRCHT_LOG_DIR=./logs
+ENV HERRCHT_LOG_FORMAT=text
 
 RUN addgroup -g 1000 herrcht && adduser -D -u 1000 -G herrcht herrcht \
     && mkdir -p /app/docs \
