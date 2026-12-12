@@ -1,6 +1,6 @@
 databaseChangeLog:
   - changeSet:
-      id: 004-create-messaging-schema
+      id: 005-create-messaging-schema
       author: herrcht
       changes:
         - createTable:

@@ -4,6 +4,7 @@ import io.github.herrcht.iam.domain.User;
 import io.github.herrcht.iam.exception.EmailAlreadyInUseException;
 import io.github.herrcht.iam.exception.NicknameAlreadyInUseException;
 import io.github.herrcht.iam.exception.RegistrationDisabledException;
+import io.github.herrcht.iam.repository.UserNicknameHistoryRepository;
 import io.github.herrcht.iam.repository.UserRepository;
 import io.github.herrcht.iam.service.AuthService;
 import io.github.herrcht.iam.web.dto.AuthUserResponse;
@@ -36,6 +37,8 @@ class AuthServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock private UserNicknameHistoryRepository nicknameHistoryRepository;
+
     @Spy
     private ServerProperties serverProperties = new ServerProperties();
 
@@ -54,13 +57,15 @@ class AuthServiceTest {
         UUID generatedId = UUID.randomUUID();
 
         when(userRepository.existsByEmail("imp@herrcht.io")).thenReturn(false);
-        when(userRepository.existsByNickname("Imperador")).thenReturn(false);
+        when(userRepository.existsByNicknameIgnoreCase("Imperador")).thenReturn(false);
         when(passwordEncoder.encode("secret123")).thenReturn("$2a$hashed");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             u.setId(generatedId);
             return u;
         });
+        when(nicknameHistoryRepository.existsByOldNicknameIgnoreCaseAndQuarantineUntilAfter(eq("Imperador"), any()))
+                .thenReturn(false);
 
         AuthUserResponse response = authService.register(request);
 
@@ -100,7 +105,7 @@ class AuthServiceTest {
     void shouldThrowWhenNicknameExists() {
         var request = new RegisterRequest("Imperador", "new@herrcht.io", "secret123");
         when(userRepository.existsByEmail("new@herrcht.io")).thenReturn(false);
-        when(userRepository.existsByNickname("Imperador")).thenReturn(true);
+        when(userRepository.existsByNicknameIgnoreCase("Imperador")).thenReturn(true);
 
         assertThrows(NicknameAlreadyInUseException.class, () -> authService.register(request));
         verify(userRepository, never()).save(any());

@@ -5,10 +5,13 @@ import io.github.herrcht.iam.Permission;
 import io.github.herrcht.iam.SecurityActorResolver;
 import io.github.herrcht.iam.domain.Role;
 import io.github.herrcht.iam.domain.User;
+import io.github.herrcht.iam.domain.UserNicknameHistory;
 import io.github.herrcht.iam.exception.*;
 import io.github.herrcht.iam.repository.RoleRepository;
+import io.github.herrcht.iam.repository.UserNicknameHistoryRepository;
 import io.github.herrcht.iam.repository.UserRepository;
 import io.github.herrcht.iam.web.dto.ChangeNickname;
+import io.github.herrcht.iam.web.dto.NicknameHistoryResponse;
 import io.github.herrcht.iam.web.dto.UserProfileResponse;
 import io.github.herrcht.shared.config.ServerProperties;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +22,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -31,13 +36,23 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final ServerProperties serverProperties;
     private final SessionService sessionService;
+    private final UserNicknameHistoryRepository nicknameHistoryRepository;
+
+    private static final java.time.Period NICKNAME_QUARANTINE_PERIOD = java.time.Period.ofMonths(3);
+    private static final java.time.Duration SELF_NICKNAME_COOLDOWN = java.time.Duration.ofDays(7);
 
     // --- Autoatendimento do próprio jogador ---
-
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(UUID userId) {
         User user = findUserOrThrow(userId);
-        return UserProfileResponse.from(user);
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime nextAllowedAt = nicknameHistoryRepository
+                .findFirstByUserIdAndAdministrativeFalseOrderByChangedAtDesc(userId)
+                .map(last -> last.getChangedAt().plus(SELF_NICKNAME_COOLDOWN))
+                .filter(next -> next.isAfter(now))
+                .orElse(null);
+
+        return UserProfileResponse.from(user, nextAllowedAt);
     }
 
     @Transactional
@@ -186,17 +201,74 @@ public class UserService {
         return role;
     }
 
+    @Transactional(readOnly = true)
+    public java.util.List<NicknameHistoryResponse> getNicknameHistory(UUID userId) {
+        findUserOrThrow(userId);
+        return nicknameHistoryRepository.findAllByUserIdOrderByChangedAtDesc(userId).stream()
+                .map(NicknameHistoryResponse::from)
+                .toList();
+    }
+
     private UserProfileResponse applyNicknameChange(User user, String rawNickname, boolean administrative) {
         String normalizedNickname = rawNickname.trim();
-        if (!user.getNickname().equals(normalizedNickname)
-                && userRepository.existsByNickname(normalizedNickname)) {
+        String currentNickname = user.getNickname();
+
+        if (currentNickname.equals(normalizedNickname)) {
+            return UserProfileResponse.from(user);
+        }
+
+        OffsetDateTime now = OffsetDateTime.now();
+
+        // 1. Cooldown de 7 dias apenas para troca feita pelo próprio jogador (admin bypassa)
+        if (!administrative) {
+            nicknameHistoryRepository.findFirstByUserIdAndAdministrativeFalseOrderByChangedAtDesc(user.getId())
+                    .ifPresent(lastChange -> {
+                        OffsetDateTime nextAllowedAt = lastChange.getChangedAt().plus(SELF_NICKNAME_COOLDOWN);
+                        if (now.isBefore(nextAllowedAt)) {
+                            throw new NicknameChangeCooldownException(
+                                    "You can change your nickname again after " + nextAllowedAt + "."
+                            );
+                        }
+                    });
+        }
+
+        // 2. Verifica se outro jogador usa o nickname (case-insensitive)
+        if (!currentNickname.equalsIgnoreCase(normalizedNickname)
+                && userRepository.existsByNicknameIgnoreCase(normalizedNickname)) {
             throw new NicknameAlreadyInUseException();
         }
+
+        // 3. Verifica se o nickname está em quarentena (3 meses)
+        if (!currentNickname.equalsIgnoreCase(normalizedNickname)
+                && nicknameHistoryRepository.existsByOldNicknameIgnoreCaseAndQuarantineUntilAfter(normalizedNickname, now)) {
+            throw new NicknameInQuarantineException(
+                    "The nickname '" + normalizedNickname + "' is currently in quarantine."
+            );
+        }
+
+        // 4. Salva histórico e coloca o nickname anterior em quarentena por 3 meses
+        nicknameHistoryRepository.save(UserNicknameHistory.builder()
+                .userId(user.getId())
+                .oldNickname(currentNickname)
+                .newNickname(normalizedNickname)
+                .administrative(administrative)
+                .changedAt(now)
+                .quarantineUntil(now.plus(NICKNAME_QUARANTINE_PERIOD))
+                .build());
+
         user.setNickname(normalizedNickname);
         User saved = userRepository.save(user);
         String event = administrative ? "ADMIN_USER_NICKNAME_CHANGED" : "USER_NICKNAME_CHANGED";
-        log.info("Security audit [{}]: actor={}, targetUserId={}",
-                event, SecurityActorResolver.currentActor(), saved.getId());
-        return UserProfileResponse.from(saved);
+        log.info("Security audit [{}]: actor={}, targetUserId={}, oldNickname={}, newNickname={}",
+                event, SecurityActorResolver.currentActor(), saved.getId(), currentNickname, normalizedNickname);
+
+        OffsetDateTime nextAllowedAt = !administrative
+                ? now.plus(SELF_NICKNAME_COOLDOWN)
+                : nicknameHistoryRepository
+                .findFirstByUserIdAndAdministrativeFalseOrderByChangedAtDesc(user.getId())
+                .map(last -> last.getChangedAt().plus(SELF_NICKNAME_COOLDOWN))
+                .filter(next -> next.isAfter(now))
+                .orElse(null);
+        return UserProfileResponse.from(saved, nextAllowedAt);
     }
 }

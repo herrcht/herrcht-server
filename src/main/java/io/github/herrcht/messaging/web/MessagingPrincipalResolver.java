@@ -1,6 +1,6 @@
 package io.github.herrcht.messaging.web;
 
-import io.github.herrcht.messaging.UserIdentityLookup;
+import io.github.herrcht.shared.integration.UserIdentityLookup;
 import io.github.herrcht.messaging.exception.MessagingDomainException;
 import io.github.herrcht.shared.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;

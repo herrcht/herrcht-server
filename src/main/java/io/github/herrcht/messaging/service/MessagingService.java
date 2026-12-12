@@ -1,11 +1,14 @@
 package io.github.herrcht.messaging.service;
 
-import io.github.herrcht.messaging.UserIdentityLookup;
+import io.github.herrcht.shared.integration.SystemNotificationPort;
+import io.github.herrcht.shared.integration.SystemNotificationRequestedEvent;
+import io.github.herrcht.shared.integration.UserIdentityLookup;
 import io.github.herrcht.messaging.domain.*;
 import io.github.herrcht.messaging.exception.MessagingDomainException;
 import io.github.herrcht.messaging.repository.MessageRepository;
 import io.github.herrcht.messaging.repository.MessageThreadParticipantRepository;
 import io.github.herrcht.messaging.repository.MessageThreadRepository;
+import io.github.herrcht.moderation.ModerationEnforcementPort;
 import io.github.herrcht.shared.config.ServerProperties;
 import io.github.herrcht.shared.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -21,13 +24,14 @@ import java.util.*;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class MessagingService {
+public class MessagingService implements SystemNotificationPort {
 
     private final MessageThreadRepository threadRepository;
     private final MessageThreadParticipantRepository participantRepository;
     private final MessageRepository messageRepository;
     private final UserIdentityLookup userLookup;
     private final ServerProperties serverProperties;
+    private final ModerationEnforcementPort moderationEnforcementPort;
 
     // =========================================================================
     // DIRETO (JOGADOR <-> JOGADOR)
@@ -49,6 +53,11 @@ public class MessagingService {
         if (senderUserId.equals(recipient.id())) {
             throw new MessagingDomainException(ErrorCode.SELF_MESSAGE_FORBIDDEN);
         }
+
+        moderationEnforcementPort.findActiveChatMute(senderUserId).ifPresent(mute -> {
+            throw new MessagingDomainException(ErrorCode.USER_MUTED,
+                    "You are currently muted (" + mute.type() + "). Reason: " + mute.reason());
+        });
 
         Instant now = Instant.now();
         MessageThread thread = threadRepository.save(new MessageThread(
@@ -83,8 +92,9 @@ public class MessagingService {
     // SISTEMA (NOTIFICAÇÕES UNILATERAIS)
     // =========================================================================
 
+    @Override
     @Transactional
-    public MessageThread sendSystemNotification(
+    public UUID sendSystemNotification(
             UUID targetUserId,
             String rawSubject,
             String rawBody,
@@ -121,7 +131,57 @@ public class MessagingService {
         log.info("Messaging audit [SYSTEM_NOTIFICATION_SENT]: threadId={}, targetUserId={}, referenceType={}, referenceId={}",
                 thread.getId(), targetUserId, referenceType, referenceId);
 
-        return thread;
+        return thread.getId();
+    }
+
+    @Override
+    @Transactional
+    public int broadcastSystemNotification(
+            UUID actorUserId,
+            String targetRoleCode,
+            String rawSubject,
+            String rawBody
+    ) {
+        String subject = sanitizeAndValidateSubject(rawSubject);
+        String body = sanitizeAndValidateBody(rawBody);
+
+        boolean filterByRole = targetRoleCode != null && !targetRoleCode.isBlank();
+        List<UUID> recipients = filterByRole
+                ? userLookup.findAllUserIdsByRoleCode(targetRoleCode)
+                : userLookup.findAllNonStaffUserIds();
+
+        Instant now = Instant.now();
+        int deliveredCount = 0;
+
+        for (UUID recipientId : recipients) {
+            if (recipientId.equals(actorUserId)) {
+                continue;
+            }
+            MessageThread thread = threadRepository.save(new MessageThread(
+                    UUID.randomUUID(),
+                    ChannelType.SYSTEM,
+                    subject,
+                    ThreadStatus.CLOSED,
+                    "BROADCAST",
+                    null,
+                    actorUserId,
+                    now
+            ));
+
+            participantRepository.save(new MessageThreadParticipant(
+                    UUID.randomUUID(), thread, recipientId, ParticipantRole.SYSTEM_TARGET, null, now
+            ));
+
+            messageRepository.save(new Message(
+                    UUID.randomUUID(), thread, null, SenderType.SYSTEM, body, now
+            ));
+            deliveredCount++;
+        }
+
+        log.info("Messaging audit [SYSTEM_BROADCAST_SENT]: actorUserId={}, targetRole={}, recipientCount={}",
+                actorUserId, filterByRole ? targetRoleCode.trim().toUpperCase(Locale.ROOT) : "ALL_NON_STAFF", deliveredCount);
+
+        return deliveredCount;
     }
 
     // =========================================================================
@@ -280,6 +340,18 @@ public class MessagingService {
     // OPERAÇÕES DO PARTICIPANTE (INBOX, LEITURA, RESPOSTA, ARQUIVO, EXCLUSÃO)
     // =========================================================================
 
+    @org.springframework.context.event.EventListener
+    @Transactional
+    public void onSystemNotificationRequested(SystemNotificationRequestedEvent event) {
+        sendSystemNotification(
+                event.targetUserId(),
+                event.subject(),
+                event.body(),
+                event.referenceType(),
+                event.referenceId()
+        );
+    }
+
     @Transactional(readOnly = true)
     public Page<ThreadInboxItemView> listInbox(
             UUID userId,
@@ -374,6 +446,11 @@ public class MessagingService {
                 ? SenderType.MODERATOR
                 : SenderType.PLAYER;
 
+        moderationEnforcementPort.findActiveChatMute(userId).ifPresent(mute -> {
+            throw new MessagingDomainException(ErrorCode.USER_MUTED,
+                    "You are currently muted (" + mute.type() + "). Reason: " + mute.reason());
+        });
+
         messageRepository.save(new Message(
                 UUID.randomUUID(), thread, userId, senderType, body, now
         ));
@@ -420,6 +497,7 @@ public class MessagingService {
         participantRepository.save(participant);
         log.info("Messaging audit [THREAD_HIDDEN]: threadId={}, userId={}", threadId, userId);
     }
+
 
     // =========================================================================
     // HELPERS

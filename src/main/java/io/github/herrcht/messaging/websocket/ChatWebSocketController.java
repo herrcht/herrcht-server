@@ -1,6 +1,6 @@
 package io.github.herrcht.messaging.websocket;
 
-import io.github.herrcht.messaging.UserIdentityLookup;
+import io.github.herrcht.shared.integration.UserIdentityLookup;
 import io.github.herrcht.messaging.exception.MessagingDomainException;
 import io.github.herrcht.messaging.service.ChatChannelService;
 import io.github.herrcht.messaging.web.MessagingPrincipalResolver;

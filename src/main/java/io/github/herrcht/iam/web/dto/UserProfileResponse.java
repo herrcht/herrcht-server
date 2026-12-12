@@ -1,6 +1,5 @@
 package io.github.herrcht.iam.web.dto;
 
-import io.github.herrcht.iam.AuthenticatedUser;
 import io.github.herrcht.iam.Permission;
 import io.github.herrcht.iam.domain.Role;
 import io.github.herrcht.iam.domain.User;
@@ -17,15 +16,20 @@ public record UserProfileResponse(
         String email,
         String role,
         List<String> permissions,
+        OffsetDateTime nextNicknameChangeAt,
         OffsetDateTime createdAt
 ) {
     public static UserProfileResponse from(User user) {
+        return from(user, null);
+    }
+
+    public static UserProfileResponse from(User user, OffsetDateTime nextNicknameChangeAt) {
         Role userRole = user.getRole();
         String roleCode = (userRole != null && userRole.getCode() != null && !userRole.getCode().isBlank())
                 ? userRole.getCode()
-                : AuthenticatedUser.DEFAULT_ROLE_CODE;
+                : Permission.DEFAULT_ROLE_CODE;
 
-        Set<Permission> effective = AuthenticatedUser.resolveEffectivePermissions(
+        Set<Permission> effective = Permission.resolveEffectivePermissions(
                 roleCode,
                 userRole != null ? userRole.getPermissions() : Set.of()
         );
@@ -41,6 +45,7 @@ public record UserProfileResponse(
                 user.getEmail(),
                 roleCode,
                 permissionNames,
+                nextNicknameChangeAt,
                 user.getCreatedAt()
         );
     }

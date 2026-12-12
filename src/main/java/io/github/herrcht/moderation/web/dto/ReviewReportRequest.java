@@ -1,4 +1,17 @@
 package io.github.herrcht.moderation.web.dto;
 
-public class ReviewReportRequest {
-}
+import io.github.herrcht.moderation.domain.ReportStatus;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.util.UUID;
+
+public record ReviewReportRequest(
+        @NotNull(message = "Next report status is required.")
+        ReportStatus status,
+
+        @Size(max = 1000, message = "Resolution note must not exceed 1000 characters.")
+        String resolutionNote,
+
+        UUID resultingSanctionId
+) {}

@@ -102,4 +102,10 @@ public class UserAdminController {
         int revoked = sessionService.revokeAllUserSessions(userId);
         return ResponseEntity.ok(new RevokedSessionsResponse(revoked));
     }
+
+    @GetMapping("/{userId}/nickname-history")
+    @PreAuthorize("hasAuthority('USER_VIEW_DETAILS')")
+    public ResponseEntity<List<NicknameHistoryResponse>> getUserNicknameHistory(@PathVariable UUID userId) {
+        return ResponseEntity.ok(userService.getNicknameHistory(userId));
+    }
 }

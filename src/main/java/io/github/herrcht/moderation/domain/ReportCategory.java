@@ -1,4 +1,10 @@
 package io.github.herrcht.moderation.domain;
 
-public class ReportCategory {
+public enum ReportCategory {
+    SPAM,
+    HARASSMENT,
+    HATE_SPEECH,
+    CHEATING_EXPLOIT,
+    INAPPROPRIATE_NAME,
+    OTHER
 }

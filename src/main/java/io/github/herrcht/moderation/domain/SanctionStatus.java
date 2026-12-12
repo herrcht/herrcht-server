@@ -1,4 +1,7 @@
 package io.github.herrcht.moderation.domain;
 
-public class SanctionStatus {
+public enum SanctionStatus {
+    ACTIVE,
+    EXPIRED,
+    REVOKED
 }

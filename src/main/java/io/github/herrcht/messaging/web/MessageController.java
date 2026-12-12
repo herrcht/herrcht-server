@@ -1,10 +1,9 @@
 package io.github.herrcht.messaging.web;
 
+import io.github.herrcht.iam.AuthenticatedUser;
 import io.github.herrcht.messaging.domain.ChannelType;
 import io.github.herrcht.messaging.service.MessagingService;
-import io.github.herrcht.messaging.web.dto.CreateDirectThreadRequest;
-import io.github.herrcht.messaging.web.dto.OpenAppealRequest;
-import io.github.herrcht.messaging.web.dto.ReplyThreadRequest;
+import io.github.herrcht.messaging.web.dto.*;
 import io.github.herrcht.messaging.web.dto.ThreadResponse.*;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +12,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -122,5 +123,23 @@ public class MessageController {
         UUID userId = principalResolver.requireUserId(authentication);
         messagingService.hideThreadForUser(userId, threadId);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/system/broadcast")
+    @PreAuthorize("hasAuthority('MESSAGING_SYSTEM_BROADCAST')")
+    public ResponseEntity<SystemBroadcastResponse> broadcastSystemMessage(
+            @AuthenticationPrincipal AuthenticatedUser staffUser,
+            @Valid @RequestBody SystemBroadcastRequest request
+    ) {
+        int delivered = messagingService.broadcastSystemNotification(
+                staffUser.getId(),
+                request.targetRoleCode(),
+                request.subject(),
+                request.body()
+        );
+        String scope = (request.targetRoleCode() != null && !request.targetRoleCode().isBlank())
+                ? request.targetRoleCode().trim().toUpperCase(java.util.Locale.ROOT)
+                : "ALL_NON_STAFF";
+        return ResponseEntity.status(HttpStatus.CREATED).body(new SystemBroadcastResponse(scope, delivered));
     }
 }

@@ -7,6 +7,7 @@ import io.github.herrcht.iam.exception.AdminUserDeletionForbiddenException;
 import io.github.herrcht.iam.exception.NicknameAlreadyInUseException;
 import io.github.herrcht.iam.exception.UserNotFoundException;
 import io.github.herrcht.iam.repository.RoleRepository;
+import io.github.herrcht.iam.repository.UserNicknameHistoryRepository;
 import io.github.herrcht.iam.repository.UserRepository;
 import io.github.herrcht.iam.service.SessionService;
 import io.github.herrcht.iam.service.UserService;
@@ -51,6 +52,9 @@ class UserServiceTest {
     @Mock
     private SessionService sessionService;
 
+    @Mock
+    private UserNicknameHistoryRepository nicknameHistoryRepository;
+
     @Spy
     private ServerProperties serverProperties = new ServerProperties();
 
@@ -72,12 +76,15 @@ class UserServiceTest {
                 .build();
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(entity));
+        when(nicknameHistoryRepository.findFirstByUserIdAndAdministrativeFalseOrderByChangedAtDesc(userId))
+                .thenReturn(Optional.empty());
 
         UserProfileResponse profile = userService.getProfile(userId);
 
         assertEquals(userId, profile.id());
         assertEquals("Imperador", profile.nickname());
         assertEquals("PLAYER", profile.role());
+        assertNull(profile.nextNicknameChangeAt());
         assertEquals(createdAt, profile.createdAt());
     }
 
@@ -135,12 +142,17 @@ class UserServiceTest {
                 .build();
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(entity));
-        when(userRepository.existsByNickname("NewImperador")).thenReturn(false);
+        when(nicknameHistoryRepository.findFirstByUserIdAndAdministrativeFalseOrderByChangedAtDesc(userId))
+                .thenReturn(Optional.empty());
+        when(userRepository.existsByNicknameIgnoreCase("NewImperador")).thenReturn(false);
+        when(nicknameHistoryRepository.existsByOldNicknameIgnoreCaseAndQuarantineUntilAfter(eq("NewImperador"), any()))
+                .thenReturn(false);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UserProfileResponse response = userService.changeNickname(userId, new ChangeNickname("  NewImperador  "));
 
         assertEquals("NewImperador", response.nickname());
+        verify(nicknameHistoryRepository).save(any());
         verify(userRepository).save(entity);
     }
 
@@ -156,7 +168,9 @@ class UserServiceTest {
                 .build();
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(entity));
-        when(userRepository.existsByNickname("TakenNick")).thenReturn(true);
+        when(nicknameHistoryRepository.findFirstByUserIdAndAdministrativeFalseOrderByChangedAtDesc(userId))
+                .thenReturn(Optional.empty());
+        when(userRepository.existsByNicknameIgnoreCase("TakenNick")).thenReturn(true);
 
         assertThrows(NicknameAlreadyInUseException.class,
                 () -> userService.changeNickname(userId, new ChangeNickname("TakenNick")));

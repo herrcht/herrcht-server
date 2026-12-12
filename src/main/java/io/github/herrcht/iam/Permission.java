@@ -1,10 +1,14 @@
 package io.github.herrcht.iam;
 
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
+
 public enum Permission {
     // Permissões de Consolidação (Roles Nativas)
-    ROLE_PLAYER,                  // Equivale às permissões padrão de jogador
-    ROLE_MODERATOR,               // Equivale às permissões padrão de moderação (módulo futuro)
-    ROLE_ADMIN,                   // Super-permissão: equivale a TODAS as permissões do sistema
+    ROLE_PLAYER,
+    ROLE_MODERATOR,
+    ROLE_ADMIN,
 
     // Permissões Granulares (para Roles Customizadas)
     ROLE_VIEW,
@@ -20,6 +24,42 @@ public enum Permission {
     SERVER_CONFIG_MANAGE,
 
     // Mensageria & Moderação
+    MESSAGING_SYSTEM_BROADCAST,
     MODERATION_APPEAL_MANAGE,
-    CHAT_STAFF_ACCESS,
+    MODERATION_REPORT_MANAGE,
+    MODERATION_SANCTION_ISSUE,
+    CHAT_STAFF_ACCESS;
+
+    public static final String DEFAULT_ROLE_CODE = "PLAYER";
+
+    public static Set<Permission> resolveEffectivePermissions(String roleCode, Set<Permission> assignedPermissions) {
+        EnumSet<Permission> effective = EnumSet.noneOf(Permission.class);
+        if (assignedPermissions != null) {
+            effective.addAll(assignedPermissions);
+        }
+
+        // Fallback quando user.role == null
+        if (effective.isEmpty() && DEFAULT_ROLE_CODE.equals(roleCode)) {
+            effective.add(ROLE_PLAYER);
+        }
+
+        // ROLE_ADMIN equivale a todas as permissões do sistema
+        if (effective.contains(ROLE_ADMIN)) {
+            effective.addAll(EnumSet.allOf(Permission.class));
+            effective.remove(ROLE_PLAYER);
+            effective.remove(ROLE_MODERATOR);
+            return Collections.unmodifiableSet(effective);
+        }
+
+        // ROLE_MODERATOR recebe automaticamente todas as permissões de moderação e canal staff
+        if (effective.contains(ROLE_MODERATOR)) {
+            effective.add(MODERATION_REPORT_MANAGE);
+            effective.add(MODERATION_SANCTION_ISSUE);
+            effective.add(MODERATION_APPEAL_MANAGE);
+            effective.add(CHAT_STAFF_ACCESS);
+            effective.add(MESSAGING_SYSTEM_BROADCAST);
+        }
+
+        return Collections.unmodifiableSet(effective);
+    }
 }

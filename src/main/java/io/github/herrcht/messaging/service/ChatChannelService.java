@@ -2,6 +2,7 @@ package io.github.herrcht.messaging.service;
 
 import io.github.herrcht.messaging.domain.ChatChannel;
 import io.github.herrcht.messaging.exception.MessagingDomainException;
+import io.github.herrcht.moderation.ModerationEnforcementPort;
 import io.github.herrcht.shared.config.ServerProperties;
 import io.github.herrcht.shared.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ import java.util.UUID;
 public class ChatChannelService {
 
     private final ServerProperties serverProperties;
+    private final ModerationEnforcementPort moderationEnforcementPort;
 
     public List<ChatChannel> listAccessibleChannels(boolean hasStaffPermission) {
         if (!serverProperties.getMessaging().getChat().isEnabled()) {
@@ -69,6 +71,11 @@ public class ChatChannelService {
                 sanitized,
                 Instant.now()
         );
+
+        moderationEnforcementPort.findActiveChatMute(senderUserId).ifPresent(mute -> {
+            throw new MessagingDomainException(ErrorCode.USER_MUTED,
+                    "You are currently muted (" + mute.type() + "). Reason: " + mute.reason());
+        });
 
         if (serverProperties.getMessaging().getChat().isLogMessages()) {
             log.info("Chat audit [{}]: userId={}, nickname={}, message={}",

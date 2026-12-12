@@ -2,18 +2,29 @@ package io.github.herrcht.messaging.service;
 
 import io.github.herrcht.messaging.domain.ChatChannel;
 import io.github.herrcht.messaging.exception.MessagingDomainException;
+import io.github.herrcht.moderation.ModerationEnforcementPort;
 import io.github.herrcht.shared.config.ServerProperties;
 import io.github.herrcht.shared.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
 class ChatChannelServiceTest {
+
+    @Mock
+    private ModerationEnforcementPort moderationEnforcementPort;
 
     private ServerProperties serverProperties;
     private ChatChannelService chatService;
@@ -22,7 +33,7 @@ class ChatChannelServiceTest {
     void setUp() {
         serverProperties = new ServerProperties();
         serverProperties.sanitize();
-        chatService = new ChatChannelService(serverProperties);
+        chatService = new ChatChannelService(serverProperties, moderationEnforcementPort);
     }
 
     @Test
@@ -72,6 +83,8 @@ class ChatChannelServiceTest {
     @DisplayName("Should sanitize and build ephemeral message payload")
     void shouldPrepareAndSanitizeEphemeralMessage() {
         UUID userId = UUID.randomUUID();
+        when(moderationEnforcementPort.findActiveChatMute(userId)).thenReturn(Optional.empty());
+
         ChatChannelService.EphemeralChatMessage msg = chatService.prepareAndLogMessage(
                 userId, "Commander", false, "global", "  Hello Sector 7!  "
         );
@@ -86,9 +99,27 @@ class ChatChannelServiceTest {
     }
 
     @Test
+    @DisplayName("Should reject chat message when user has an active mute")
+    void shouldRejectMutedUserInChat() {
+        UUID userId = UUID.randomUUID();
+        when(moderationEnforcementPort.findActiveChatMute(userId)).thenReturn(Optional.of(
+                new ModerationEnforcementPort.ActiveRestriction(
+                        UUID.randomUUID(), "CHAT_MUTE", "Spamming global chat", Instant.now().plusSeconds(600)
+                )
+        ));
+
+        MessagingDomainException ex = assertThrows(
+                MessagingDomainException.class,
+                () -> chatService.prepareAndLogMessage(userId, "Commander", false, "GLOBAL", "Can I speak?")
+        );
+        assertEquals(ErrorCode.USER_MUTED, ex.getErrorCode());
+    }
+
+    @Test
     @DisplayName("Should reject blank or oversized chat messages")
     void shouldRejectInvalidMessageLength() {
         UUID userId = UUID.randomUUID();
+
         assertThrows(IllegalArgumentException.class,
                 () -> chatService.prepareAndLogMessage(userId, "Cmd", false, "GLOBAL", "   "));
 

@@ -1,4 +1,8 @@
 package io.github.herrcht.moderation.domain;
 
-public class ReportStatus {
+public enum ReportStatus {
+    OPEN,
+    UNDER_REVIEW,
+    RESOLVED,
+    DISMISSED
 }

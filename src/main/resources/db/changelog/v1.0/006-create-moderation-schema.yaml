@@ -1,0 +1,202 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-create-moderation-schema
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: moderation_reports
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: reporter_user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: target_user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: category
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_type
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+              - column:
+                  name: description
+                  type: varchar(2000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reviewed_by_user_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+              - column:
+                  name: resolution_note
+                  type: varchar(1000)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: resulting_sanction_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: resolved_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: true
+
+        - createIndex:
+            tableName: moderation_reports
+            indexName: idx_mod_reports_status_created
+            columns:
+              - column:
+                  name: status
+              - column:
+                  name: created_at
+                  descending: true
+
+        - createIndex:
+            tableName: moderation_reports
+            indexName: idx_mod_reports_target_user
+            columns:
+              - column:
+                  name: target_user_id
+              - column:
+                  name: created_at
+                  descending: true
+
+        - createIndex:
+            tableName: moderation_reports
+            indexName: idx_mod_reports_reporter_created
+            columns:
+              - column:
+                  name: reporter_user_id
+              - column:
+                  name: created_at
+                  descending: true
+
+        - createTable:
+            tableName: moderation_sanctions
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: target_user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: issued_by_user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reason
+                  type: varchar(1000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: internal_note
+                  type: varchar(1000)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: report_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_mod_sanctions_report
+                    referencedTableName: moderation_reports
+                    referencedColumnNames: id
+              - column:
+                  name: appeal_thread_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+              - column:
+                  name: expires_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: true
+              - column:
+                  name: revoked_by_user_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+              - column:
+                  name: revoked_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: true
+              - column:
+                  name: revoke_reason
+                  type: varchar(500)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+
+        - createIndex:
+            tableName: moderation_sanctions
+            indexName: idx_mod_sanctions_target_status
+            columns:
+              - column:
+                  name: target_user_id
+              - column:
+                  name: status
+              - column:
+                  name: expires_at
+
+        - createIndex:
+            tableName: moderation_sanctions
+            indexName: idx_mod_sanctions_status_expires
+            columns:
+              - column:
+                  name: status
+              - column:
+                  name: expires_at

@@ -1,4 +1,6 @@
 package io.github.herrcht.shared.validation;
 
-public class SanctionDurationHolder {
+public interface SanctionDurationHolder {
+    String sanctionTypeName();
+    Integer durationMinutes();
 }

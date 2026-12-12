@@ -11,3 +11,7 @@ databaseChangeLog:
       file: db/changelog/v1.0/004-create-rbac.yaml
   - include:
       file: db/changelog/v1.0/005-create-messaging-schema.yaml
+  - include:
+      file: db/changelog/v1.0/006-create-moderation-schema.yaml
+  - include:
+      file: db/changelog/v1.0/007-user-nickname-history.yaml

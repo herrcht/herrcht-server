@@ -1,7 +1,6 @@
 package io.github.herrcht.iam.web;
 
-import io.github.herrcht.iam.AuthenticatedUser;
-import io.github.herrcht.iam.domain.User;
+import io.github.herrcht.iam.exception.AccountBannedException;
 import io.github.herrcht.iam.exception.InvalidCredentialsException;
 import io.github.herrcht.iam.service.AuthService;
 import io.github.herrcht.iam.service.SessionService;
@@ -21,19 +20,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.SecurityContextRepository;
 
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -47,12 +38,6 @@ class AuthControllerTest {
 
     @Mock
     private SessionService sessionService;
-
-    @Mock
-    private AuthenticationManager authenticationManager;
-
-    @Mock
-    private SecurityContextRepository securityContextRepository;
 
     @InjectMocks
     private AuthController authController;
@@ -79,25 +64,16 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("Should authenticate user and save SecurityContext in session")
-    void shouldLoginAndSaveSessionContext() {
+    @DisplayName("Should delegate login to AuthService and return 200 OK")
+    void shouldLoginAndReturnAuthenticatedUser() {
         var request = new LoginRequest("IMP@Herrcht.IO", "secret123");
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);
         HttpServletResponse httpResponse = mock(HttpServletResponse.class);
         when(httpRequest.getHeader("X-Forwarded-For")).thenReturn("203.0.113.10, 10.0.0.1");
 
         UUID userId = UUID.randomUUID();
-        AuthenticatedUser principal = new AuthenticatedUser(
-                User.builder()
-                        .id(userId)
-                        .nickname("Imperador")
-                        .email("imp@herrcht.io")
-                        .passwordHash("hash")
-                        .build()
-        );
-        Authentication auth = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
-
-        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
+        var expected = new AuthUserResponse(userId, "Imperador", "imp@herrcht.io");
+        when(authService.login(request, httpRequest, httpResponse)).thenReturn(expected);
 
         ResponseEntity<AuthUserResponse> response = authController.login(request, httpRequest, httpResponse);
 
@@ -107,24 +83,37 @@ class AuthControllerTest {
         assertEquals("Imperador", response.getBody().nickname());
         assertEquals("imp@herrcht.io", response.getBody().email());
 
-        verify(securityContextRepository).saveContext(any(SecurityContext.class), eq(httpRequest), eq(httpResponse));
+        verify(authService).login(request, httpRequest, httpResponse);
     }
 
     @Test
-    @DisplayName("Should throw InvalidCredentialsException when authentication fails")
+    @DisplayName("Should propagate InvalidCredentialsException when login fails")
     void shouldThrowInvalidCredentialsOnLoginFailure() {
         var request = new LoginRequest("imp@herrcht.io", "wrong");
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);
         HttpServletResponse httpResponse = mock(HttpServletResponse.class);
         when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
 
-        when(authenticationManager.authenticate(any()))
-                .thenThrow(new BadCredentialsException("Bad credentials"));
+        when(authService.login(request, httpRequest, httpResponse))
+                .thenThrow(new InvalidCredentialsException());
 
         assertThrows(InvalidCredentialsException.class,
                 () -> authController.login(request, httpRequest, httpResponse));
+    }
 
-        verify(securityContextRepository, never()).saveContext(any(), any(), any());
+    @Test
+    @DisplayName("Should propagate AccountBannedException when user is suspended or banned")
+    void shouldThrowAccountBannedWhenUserIsBanned() {
+        var request = new LoginRequest("banned@herrcht.io", "secret123");
+        HttpServletRequest httpRequest = mock(HttpServletRequest.class);
+        HttpServletResponse httpResponse = mock(HttpServletResponse.class);
+        when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
+
+        when(authService.login(request, httpRequest, httpResponse))
+                .thenThrow(new AccountBannedException("Account suspended"));
+
+        assertThrows(AccountBannedException.class,
+                () -> authController.login(request, httpRequest, httpResponse));
     }
 
     @Test

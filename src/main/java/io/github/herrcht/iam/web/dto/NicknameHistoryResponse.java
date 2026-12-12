@@ -1,4 +1,28 @@
 package io.github.herrcht.iam.web.dto;
 
-public class NicknameHistoryResponse {
+import io.github.herrcht.iam.domain.UserNicknameHistory;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+public record NicknameHistoryResponse(
+        UUID id,
+        UUID userId,
+        String oldNickname,
+        String newNickname,
+        boolean administrative,
+        OffsetDateTime changedAt,
+        OffsetDateTime quarantineUntil
+) {
+    public static NicknameHistoryResponse from(UserNicknameHistory entity) {
+        return new NicknameHistoryResponse(
+                entity.getId(),
+                entity.getUserId(),
+                entity.getOldNickname(),
+                entity.getNewNickname(),
+                entity.isAdministrative(),
+                entity.getChangedAt(),
+                entity.getQuarantineUntil()
+        );
+    }
 }

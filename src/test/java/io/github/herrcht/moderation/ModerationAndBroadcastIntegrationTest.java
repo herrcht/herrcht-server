@@ -163,7 +163,7 @@ class ModerationAndBroadcastIntegrationTest {
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
 
         // 4. ToxicPilot tenta enviar DM enquanto mutado -> bloqueado com USER_MUTED (403)
-        mockMvc.perform(post("/api/messages/threads/direct")
+        mockMvc.perform(post("/api/messages/direct")
                         .header("X-Auth-Token", toxicToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -182,7 +182,7 @@ class ModerationAndBroadcastIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(1)));
 
-        mockMvc.perform(get("/api/messages/threads")
+        mockMvc.perform(get("/api/messages/inbox")
                         .header("X-Auth-Token", toxicToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].channelType").value("SYSTEM"));

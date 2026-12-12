@@ -1,26 +1,30 @@
 package io.github.herrcht.messaging.service;
 
-import io.github.herrcht.messaging.UserIdentityLookup;
 import io.github.herrcht.messaging.domain.*;
 import io.github.herrcht.messaging.exception.MessagingDomainException;
 import io.github.herrcht.messaging.repository.MessageRepository;
 import io.github.herrcht.messaging.repository.MessageThreadParticipantRepository;
 import io.github.herrcht.messaging.repository.MessageThreadRepository;
+import io.github.herrcht.moderation.ModerationEnforcementPort;
 import io.github.herrcht.shared.config.ServerProperties;
 import io.github.herrcht.shared.exception.ErrorCode;
+import io.github.herrcht.shared.integration.UserIdentityLookup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 
 import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -39,6 +43,9 @@ class MessagingServiceTest {
     @Mock
     private UserIdentityLookup userLookup;
 
+    @Mock
+    private ModerationEnforcementPort moderationEnforcementPort;
+
     private ServerProperties serverProperties;
     private MessagingService messagingService;
 
@@ -51,7 +58,8 @@ class MessagingServiceTest {
                 participantRepository,
                 messageRepository,
                 userLookup,
-                serverProperties
+                serverProperties,
+                moderationEnforcementPort
         );
     }
 
@@ -61,6 +69,7 @@ class MessagingServiceTest {
         UUID senderId = UUID.randomUUID();
         UUID recipientId = UUID.randomUUID();
 
+        when(moderationEnforcementPort.findActiveChatMute(senderId)).thenReturn(Optional.empty());
         when(userLookup.findByNickname("TargetPlayer"))
                 .thenReturn(Optional.of(new UserIdentityLookup.UserSummary(recipientId, "TargetPlayer")));
         when(userLookup.findAllByIds(any())).thenReturn(Map.of(
@@ -102,6 +111,28 @@ class MessagingServiceTest {
     }
 
     @Test
+    @DisplayName("Should block direct messages when sender is muted")
+    void shouldRejectDirectMessageWhenMuted() {
+        UUID senderId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+
+        when(userLookup.findByNickname("TargetPlayer"))
+                .thenReturn(Optional.of(new UserIdentityLookup.UserSummary(recipientId, "TargetPlayer")));
+        when(moderationEnforcementPort.findActiveChatMute(senderId)).thenReturn(Optional.of(
+                new ModerationEnforcementPort.ActiveRestriction(
+                        UUID.randomUUID(), "CHAT_MUTE", "Harassment", Instant.now().plusSeconds(3600)
+                )
+        ));
+
+        MessagingDomainException ex = assertThrows(
+                MessagingDomainException.class,
+                () -> messagingService.createDirectThread(senderId, "TargetPlayer", "Hi", "Muted DM")
+        );
+        assertEquals(ErrorCode.USER_MUTED, ex.getErrorCode());
+        verifyNoInteractions(threadRepository);
+    }
+
+    @Test
     @DisplayName("Should send closed system notification that rejects player replies")
     void shouldSendClosedSystemNotificationAndRejectReply() {
         UUID targetId = UUID.randomUUID();
@@ -111,10 +142,15 @@ class MessagingServiceTest {
         when(participantRepository.save(any(MessageThreadParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
         when(messageRepository.save(any(Message.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        MessageThread systemThread = messagingService.sendSystemNotification(
+        UUID threadId = messagingService.sendSystemNotification(
                 targetId, "Official Warning", "Please follow the code of conduct.", "SANCTION", UUID.randomUUID()
         );
 
+        ArgumentCaptor<MessageThread> threadCaptor = ArgumentCaptor.forClass(MessageThread.class);
+        verify(threadRepository).save(threadCaptor.capture());
+        MessageThread systemThread = threadCaptor.getValue();
+
+        assertEquals(threadId, systemThread.getId());
         assertEquals(ChannelType.SYSTEM, systemThread.getChannelType());
         assertEquals(ThreadStatus.CLOSED, systemThread.getStatus());
 
@@ -130,6 +166,27 @@ class MessagingServiceTest {
                 () -> messagingService.replyToThread(targetId, systemThread.getId(), "Trying to reply")
         );
         assertEquals(ErrorCode.MESSAGE_THREAD_CLOSED, replyEx.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("Should broadcast system notification to all non-staff users excluding actor")
+    void shouldBroadcastSystemNotification() {
+        UUID actorId = UUID.randomUUID();
+        UUID player1 = UUID.randomUUID();
+        UUID player2 = UUID.randomUUID();
+
+        when(userLookup.findAllNonStaffUserIds()).thenReturn(List.of(actorId, player1, player2));
+        when(threadRepository.save(any(MessageThread.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(participantRepository.save(any(MessageThreadParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(messageRepository.save(any(Message.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        int delivered = messagingService.broadcastSystemNotification(
+                actorId, null, "Server Maintenance", "Restart in 15 minutes."
+        );
+
+        assertEquals(2, delivered);
+        verify(threadRepository, times(2)).save(any(MessageThread.class));
+        verify(messageRepository, times(2)).save(any(Message.class));
     }
 
     @Test

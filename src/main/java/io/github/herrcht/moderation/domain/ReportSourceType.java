@@ -1,4 +1,9 @@
 package io.github.herrcht.moderation.domain;
 
-public class ReportSourceType {
+public enum ReportSourceType {
+    CHAT_MESSAGE,
+    DIRECT_MESSAGE,
+    PROFILE,
+    PLANET,
+    OTHER
 }

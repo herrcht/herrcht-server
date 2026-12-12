@@ -1,6 +1,7 @@
 package io.github.herrcht.iam.web;
 
 import io.github.herrcht.iam.AuthenticatedUser;
+import io.github.herrcht.iam.exception.AccountBannedException;
 import io.github.herrcht.iam.exception.InvalidCredentialsException;
 import io.github.herrcht.iam.service.AuthService;
 import io.github.herrcht.iam.service.SessionService;
@@ -15,11 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.*;
@@ -66,23 +63,17 @@ public class AuthController {
         String clientIp = resolveClientIp(httpRequest);
         String normalizedEmail = request.email().trim().toLowerCase();
         try {
-            Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
-            );
-
-            SecurityContext context = SecurityContextHolder.createEmptyContext();
-            context.setAuthentication(authentication);
-            SecurityContextHolder.setContext(context);
-
-            securityContextRepository.saveContext(context, httpRequest, httpResponse);
-
-            AuthenticatedUser principal = (AuthenticatedUser) authentication.getPrincipal();
+            AuthUserResponse response = authService.login(request, httpRequest, httpResponse);
             log.info("Security event [LOGIN_SUCCESS]: userId={}, email={}, ip={}",
-                    principal.getId(), principal.getEmail(), clientIp);
-            return ResponseEntity.ok(new AuthUserResponse(principal.getId(), principal.getNickname(), principal.getEmail()));
-        } catch (AuthenticationException ex) {
+                    response.id(), response.email(), clientIp);
+            return ResponseEntity.ok(response);
+        } catch (InvalidCredentialsException ex) {
             log.warn("Security event [LOGIN_FAILED]: email={}, ip={}", normalizedEmail, clientIp);
-            throw new InvalidCredentialsException();
+            throw ex;
+        } catch (AccountBannedException ex) {
+            log.warn("Security event [LOGIN_BLOCKED]: email={}, ip={}, code={}",
+                    normalizedEmail, clientIp, ex.getErrorCode().name());
+            throw ex;
         }
     }
 
@@ -149,6 +140,13 @@ public class AuthController {
 
         int revoked = sessionService.revokeAllOtherOwnSessions(user.getEmail(), currentSessionId);
         return ResponseEntity.ok(new RevokedSessionsResponse(revoked));
+    }
+
+    @GetMapping("/me/nickname-history")
+    public ResponseEntity<List<NicknameHistoryResponse>> getOwnNicknameHistory(
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return ResponseEntity.ok(userService.getNicknameHistory(user.getId()));
     }
 
     private String resolveClientIp(HttpServletRequest request) {

@@ -1,4 +1,8 @@
 package io.github.herrcht.moderation;
 
-public class AccountSessionRevoker {
+import java.util.UUID;
+
+public interface AccountSessionRevoker {
+
+    void revokeAllSessionsForUser(UUID userId);
 }

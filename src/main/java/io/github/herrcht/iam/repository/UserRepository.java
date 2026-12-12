@@ -24,4 +24,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     );
 
     Optional<User> findByNicknameIgnoreCase(String nickname);
+
+    boolean existsByNicknameIgnoreCase(String nickname);
 }
