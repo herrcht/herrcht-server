@@ -1,9 +1,6 @@
-package io.github.herrcht.messaging;
+package io.github.herrcht.shared.integration;
 
-import java.util.Collection;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 public interface UserIdentityLookup {
 
@@ -16,4 +13,8 @@ public interface UserIdentityLookup {
     Optional<UserSummary> findByNickname(String nickname);
 
     Map<UUID, UserSummary> findAllByIds(Collection<UUID> userIds);
+
+    List<UUID> findAllNonStaffUserIds();
+
+    List<UUID> findAllUserIdsByRoleCode(String roleCode);
 }

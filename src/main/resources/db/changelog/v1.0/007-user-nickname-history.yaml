@@ -1,0 +1,68 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-create-user-nickname-history
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: user_nickname_history
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: old_nickname
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: new_nickname
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: administrative
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: changed_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quarantine_until
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: user_nickname_history
+            baseColumnNames: user_id
+            constraintName: fk_nickname_history_user
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: user_nickname_history
+            indexName: idx_nickname_history_user_changed
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: changed_at
+        - createIndex:
+            tableName: user_nickname_history
+            indexName: idx_nickname_history_old_nick_quarantine
+            columns:
+              - column:
+                  name: old_nickname
+              - column:
+                  name: quarantine_until
