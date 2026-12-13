@@ -63,6 +63,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         response.setHeader("X-RateLimit-Remaining", String.valueOf(remaining));
 
         if (currentCount > limit) {
+            log.warn("Security audit [RATE_LIMIT_EXCEEDED]: method={}, path={}, ip={}, limit={}",
+                    request.getMethod(), request.getRequestURI(), clientIp, limit);
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setContentType("application/problem+json");
             response.getWriter().write("""

@@ -18,13 +18,13 @@ public class SessionConfig {
 
     @Configuration
     @ConditionalOnProperty(name = "herrcht.session.store", havingValue = "jdbc", matchIfMissing = true)
-    @EnableJdbcHttpSession
+    @EnableJdbcHttpSession(maxInactiveIntervalInSeconds = 2592000) // 30 dias
     static class JdbcSessionConfig {
     }
 
     @Configuration
     @ConditionalOnProperty(name = "herrcht.session.store", havingValue = "redis")
-    @EnableRedisHttpSession
+    @EnableRedisHttpSession(maxInactiveIntervalInSeconds = 2592000) // 30 dias
     static class RedisSessionConfig {
     }
 }

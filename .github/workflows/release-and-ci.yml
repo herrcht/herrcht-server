@@ -63,6 +63,11 @@ jobs:
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "version=${CLEAN_VERSION}" >> "$GITHUB_OUTPUT"
 
+      - name: Inject version file into resources
+        run: |
+          mkdir -p src/main/resources
+          printf "%s" "${{ steps.vars.outputs.version }}" > src/main/resources/version.txt
+
       - name: Setup JDK 25
         uses: actions/setup-java@v5
         with:

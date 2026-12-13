@@ -1,0 +1,104 @@
+package io.github.herrcht.iam.service;
+
+import io.github.herrcht.iam.AuthenticatedUser;
+import io.github.herrcht.iam.domain.User;
+import io.github.herrcht.iam.exception.*;
+import io.github.herrcht.iam.repository.UserNicknameHistoryRepository;
+import io.github.herrcht.iam.repository.UserRepository;
+import io.github.herrcht.iam.web.dto.AuthUserResponse;
+import io.github.herrcht.iam.web.dto.LoginRequest;
+import io.github.herrcht.iam.web.dto.RegisterRequest;
+import io.github.herrcht.moderation.ModerationEnforcementPort;
+import io.github.herrcht.shared.config.ServerProperties;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+
+    private final ServerProperties serverProperties;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
+    private final SecurityContextRepository securityContextRepository;
+    private final ModerationEnforcementPort moderationEnforcementPort;
+    private final UserNicknameHistoryRepository nicknameHistoryRepository;
+
+    @Transactional
+    public AuthUserResponse register(RegisterRequest request) {
+        if (!serverProperties.isRegistrationEnabled()) {
+            throw new RegistrationDisabledException();
+        }
+        String normalizedNickname = request.nickname().trim();
+        String normalizedEmail = request.email().trim().toLowerCase();
+
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new EmailAlreadyInUseException();
+        }
+
+        if (userRepository.existsByNicknameIgnoreCase(normalizedNickname)) {
+            throw new NicknameAlreadyInUseException();
+        }
+
+        if (nicknameHistoryRepository.existsByOldNicknameIgnoreCaseAndQuarantineUntilAfter(
+                normalizedNickname, OffsetDateTime.now())) {
+            throw new NicknameInQuarantineException(
+                    "The nickname '" + normalizedNickname + "' is in a 90-day quarantine period."
+            );
+        }
+
+        User user = User.builder()
+                .nickname(normalizedNickname)
+                .email(normalizedEmail)
+                .passwordHash(passwordEncoder.encode(request.password()))
+                .build();
+
+        User saved = userRepository.save(user);
+        return new AuthUserResponse(saved.getId(), saved.getNickname(), saved.getEmail());
+    }
+
+    public AuthUserResponse login(
+            LoginRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse
+    ) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
+            );
+        } catch (AuthenticationException ex) {
+            throw new InvalidCredentialsException();
+        }
+
+        AuthenticatedUser principal = (AuthenticatedUser) authentication.getPrincipal();
+
+        moderationEnforcementPort.findActiveBan(principal.getId()).ifPresent(ban -> {
+            throw new AccountBannedException(
+                    "Your account is suspended (" + ban.type() + "). Reason: " + ban.reason()
+            );
+        });
+
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(authentication);
+        SecurityContextHolder.setContext(context);
+        securityContextRepository.saveContext(context, httpRequest, httpResponse);
+
+        return new AuthUserResponse(principal.getId(), principal.getNickname(), principal.getEmail());
+    }
+}

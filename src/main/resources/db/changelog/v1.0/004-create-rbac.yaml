@@ -1,0 +1,157 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-create-iam-rbac
+      author: herrcht
+      changes:
+        # 1. Tabela de Funções (Roles)
+        - createTable:
+            tableName: roles
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: code
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_roles_code
+              - column:
+                  name: name
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(255)
+              - column:
+                  name: is_system
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: priority
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp with time zone
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+
+        # 2. Tabela de Interseção: Role <-> Enum Permission
+        - createTable:
+            tableName: role_permissions
+            columns:
+              - column:
+                  name: role_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: permission
+                  type: varchar(80)
+                  constraints:
+                    nullable: false
+
+        - addPrimaryKey:
+            tableName: role_permissions
+            columnNames: role_id, permission
+            constraintName: pk_role_permissions
+
+        - addForeignKeyConstraint:
+            baseTableName: role_permissions
+            baseColumnNames: role_id
+            referencedTableName: roles
+            referencedColumnNames: id
+            onDelete: CASCADE
+            constraintName: fk_role_permissions_role
+
+        # 3. Coluna role_id na tabela users (NULL = fallback para PLAYER)
+        - addColumn:
+            tableName: users
+            columns:
+              - column:
+                  name: role_id
+                  type: uuid
+
+        - addForeignKeyConstraint:
+            baseTableName: users
+            baseColumnNames: role_id
+            referencedTableName: roles
+            referencedColumnNames: id
+            onDelete: SET NULL
+            constraintName: fk_users_role
+
+        - createIndex:
+            tableName: users
+            indexName: idx_users_role_id
+            columns:
+              - column:
+                  name: role_id
+  - changeSet:
+      id: 004-seed-default-roles
+      author: herrcht
+      changes:
+        - insert:
+            tableName: roles
+            columns:
+              - column: { name: id, value: "00000000-0000-0000-0000-000000000001" }
+              - column: { name: code, value: "PLAYER" }
+              - column: { name: name, value: "Player" }
+              - column: { name: description, value: "Default player role with standard gameplay access." }
+              - column: { name: is_system, valueBoolean: true }
+              - column: { name: priority, valueNumeric: 0 }
+
+        - insert:
+            tableName: roles
+            columns:
+              - column: { name: id, value: "00000000-0000-0000-0000-000000000002" }
+              - column: { name: code, value: "MODERATOR" }
+              - column: { name: name, value: "Moderator" }
+              - column: { name: description, value: "Community moderation and player sanctions." }
+              - column: { name: is_system, valueBoolean: true }
+              - column: { name: priority, valueNumeric: 50 }
+
+        - insert:
+            tableName: roles
+            columns:
+              - column: { name: id, value: "00000000-0000-0000-0000-000000000003" }
+              - column: { name: code, value: "ADMIN" }
+              - column: { name: name, value: "Administrator" }
+              - column: { name: description, value: "Full administrative and instance control." }
+              - column: { name: is_system, valueBoolean: true }
+              - column: { name: priority, valueNumeric: 100 }
+
+        # Cada role nativa recebe apenas sua respectiva permissão de consolidação
+        - insert:
+            tableName: role_permissions
+            columns:
+              - column: { name: role_id, value: "00000000-0000-0000-0000-000000000001" }
+              - column: { name: permission, value: "ROLE_PLAYER" }
+
+        - insert:
+            tableName: role_permissions
+            columns:
+              - column: { name: role_id, value: "00000000-0000-0000-0000-000000000002" }
+              - column: { name: permission, value: "ROLE_MODERATOR" }
+
+        - insert:
+            tableName: role_permissions
+            columns:
+              - column: { name: role_id, value: "00000000-0000-0000-0000-000000000003" }
+              - column: { name: permission, value: "ROLE_ADMIN" }

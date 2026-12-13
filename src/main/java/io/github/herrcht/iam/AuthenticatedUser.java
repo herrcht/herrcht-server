@@ -1,0 +1,83 @@
+package io.github.herrcht.iam;
+
+import io.github.herrcht.iam.domain.Role;
+import io.github.herrcht.iam.domain.User;
+import io.github.herrcht.shared.security.AuthenticatedActor;
+import lombok.Getter;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+
+import java.util.*;
+
+@Getter
+public class AuthenticatedUser implements UserDetails, AuthenticatedActor {
+
+    public static final String DEFAULT_ROLE_CODE = "PLAYER";
+
+    private final UUID id;
+    private final String nickname;
+    private final String email;
+    private final String password;
+    private final String roleCode;
+    private final Set<Permission> permissions;
+    private final List<GrantedAuthority> authorities;
+
+    public AuthenticatedUser(User entity) {
+        this.id = entity.getId();
+        this.nickname = entity.getNickname();
+        this.email = entity.getEmail();
+        this.password = entity.getPasswordHash();
+
+        Role role = entity.getRole();
+        this.roleCode = (role != null && role.getCode() != null && !role.getCode().isBlank())
+                ? role.getCode()
+                : DEFAULT_ROLE_CODE;
+
+        Set<Permission> rawPermissions = (role != null && role.getPermissions() != null)
+                ? role.getPermissions()
+                : Set.of();
+
+        this.permissions = Permission.resolveEffectivePermissions(this.roleCode, rawPermissions);
+
+        List<GrantedAuthority> builtAuthorities = new ArrayList<>(this.permissions.size());
+        for (Permission permission : this.permissions) {
+            builtAuthorities.add(new SimpleGrantedAuthority(permission.name()));
+        }
+        this.authorities = Collections.unmodifiableList(builtAuthorities);
+    }
+
+    public boolean hasPermission(Permission permission) {
+        return permissions.contains(permission);
+    }
+
+    @Override
+    public String getUsername() {
+        return email;
+    }
+
+    @Override
+    public Collection<? extends GrantedAuthority> getAuthorities() {
+        return authorities;
+    }
+
+    @Override
+    public boolean isAccountNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isAccountNonLocked() {
+        return true;
+    }
+
+    @Override
+    public boolean isCredentialsNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return true;
+    }
+}

@@ -1,0 +1,9 @@
+spring:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+herrcht:
+  server:
+    admin-shell:
+      enabled: false
