@@ -3,9 +3,6 @@ spring:
     name: herrcht
   profiles:
     default: local
-    group:
-      dev:
-        - local
   jpa:
     open-in-view: false
     hibernate:

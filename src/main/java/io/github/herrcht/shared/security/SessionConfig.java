@@ -3,7 +3,7 @@ package io.github.herrcht.shared.security;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.session.data.redis.config.annotation.web.http.EnableRedisHttpSession;
+import org.springframework.session.data.redis.config.annotation.web.http.EnableRedisIndexedHttpSession;
 import org.springframework.session.jdbc.config.annotation.web.http.EnableJdbcHttpSession;
 import org.springframework.session.web.http.HeaderHttpSessionIdResolver;
 import org.springframework.session.web.http.HttpSessionIdResolver;
@@ -24,7 +24,7 @@ public class SessionConfig {
 
     @Configuration
     @ConditionalOnProperty(name = "herrcht.session.store", havingValue = "redis")
-    @EnableRedisHttpSession(maxInactiveIntervalInSeconds = 2592000) // 30 dias
+    @EnableRedisIndexedHttpSession(maxInactiveIntervalInSeconds = 2592000) // 30 dias
     static class RedisSessionConfig {
     }
 }
