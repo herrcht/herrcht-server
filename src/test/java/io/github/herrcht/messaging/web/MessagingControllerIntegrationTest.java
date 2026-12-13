@@ -8,6 +8,9 @@ import io.github.herrcht.iam.repository.UserRepository;
 import io.github.herrcht.messaging.repository.MessageRepository;
 import io.github.herrcht.messaging.repository.MessageThreadParticipantRepository;
 import io.github.herrcht.messaging.repository.MessageThreadRepository;
+import io.github.herrcht.moderation.domain.ModerationSanction;
+import io.github.herrcht.moderation.domain.SanctionType;
+import io.github.herrcht.moderation.repository.ModerationSanctionRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
@@ -56,6 +60,9 @@ class MessagingControllerIntegrationTest {
     private MessageThreadRepository threadRepository;
 
     @Autowired
+    private ModerationSanctionRepository sanctionRepository;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @AfterEach
@@ -63,6 +70,7 @@ class MessagingControllerIntegrationTest {
         messageRepository.deleteAll();
         participantRepository.deleteAll();
         threadRepository.deleteAll();
+        sanctionRepository.deleteAll();
         userRepository.deleteAll();
         roleRepository.findByCode("MODERATOR_TEST").ifPresent(roleRepository::delete);
         jdbcTemplate.update("DELETE FROM SPRING_SESSION_ATTRIBUTES");
@@ -110,7 +118,6 @@ class MessagingControllerIntegrationTest {
                 .build();
         roleRepository.save(modRole);
 
-        // Registra via endpoint oficial e vincula o cargo antes do login
         String registerPayload = """
                 {
                   "email": "%s",
@@ -142,6 +149,32 @@ class MessagingControllerIntegrationTest {
                 .andReturn();
 
         return loginResult.getResponse().getHeader("X-Auth-Token");
+    }
+
+    private UUID createSanctionForEmail(
+            String targetEmail,
+            String moderatorEmail,
+            SanctionType type,
+            Integer durationMinutes,
+            String reason
+    ) {
+        User target = userRepository.findByEmail(targetEmail).orElseThrow();
+        User moderator = userRepository.findByEmail(moderatorEmail).orElseThrow();
+        Instant now = Instant.now();
+        Instant expiresAt = durationMinutes != null ? now.plusSeconds(durationMinutes * 60L) : null;
+
+        ModerationSanction sanction = sanctionRepository.save(new ModerationSanction(
+                UUID.randomUUID(),
+                target.getId(),
+                moderator.getId(),
+                type,
+                reason,
+                null,
+                null,
+                expiresAt,
+                now
+        ));
+        return sanction.getId();
     }
 
     @Test
@@ -240,7 +273,14 @@ class MessagingControllerIntegrationTest {
     void shouldCompleteModerationAppealFlow() throws Exception {
         String playerToken = registerAndLogin("player@herrcht.test", "SanctionedPlayer", "StrongPass123!");
         String modToken = createStaffUserAndLogin("mod@herrcht.test", "ModGuardian", "StrongPass123!");
-        UUID sanctionId = UUID.randomUUID();
+
+        UUID sanctionId = createSanctionForEmail(
+                "player@herrcht.test",
+                "mod@herrcht.test",
+                SanctionType.CHAT_MUTE,
+                60,
+                "Spamming global chat"
+        );
 
         mockMvc.perform(get("/api/moderation/appeals")
                         .header("X-Auth-Token", playerToken))
@@ -254,6 +294,7 @@ class MessagingControllerIntegrationTest {
                 }
                 """.formatted(sanctionId);
 
+        // Mesmo com CHAT_MUTE ativo, o jogador consegue abrir a apelação
         MvcResult appealResult = mockMvc.perform(post("/api/messages/appeals")
                         .header("X-Auth-Token", playerToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -264,6 +305,13 @@ class MessagingControllerIntegrationTest {
                 .andReturn();
 
         String threadId = objectMapper.readTree(appealResult.getResponse().getContentAsString()).get("id").asText();
+
+        // Verifica se a sanção agora aponta para o appealThreadId criado
+        mockMvc.perform(get("/api/moderation/sanctions/me")
+                        .header("X-Auth-Token", playerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(sanctionId.toString()))
+                .andExpect(jsonPath("$.content[0].appealThreadId").value(threadId));
 
         mockMvc.perform(get("/api/moderation/appeals")
                         .header("X-Auth-Token", modToken)
@@ -307,5 +355,128 @@ class MessagingControllerIntegrationTest {
                         .header("X-Auth-Token", modToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].code", contains("GLOBAL", "TRADE", "HELP", "STAFF")));
+    }
+
+    @Test
+    @DisplayName("Should reject appeal when sanction does not exist or belongs to another player")
+    void shouldRejectAppealForNonExistentOrUnownedSanction() throws Exception {
+        String victimToken = registerAndLogin("victim@herrcht.test", "VictimPlayer", "StrongPass123!");
+        String intruderToken = registerAndLogin("intruder@herrcht.test", "IntruderPlayer", "StrongPass123!");
+        createStaffUserAndLogin("mod2@herrcht.test", "ModGuardian2", "StrongPass123!");
+
+        // 1. Tentativa com sanctionId inexistente
+        String nonExistentPayload = """
+                {
+                  "sanctionId": "%s",
+                  "subject": "Ghost sanction",
+                  "body": "Trying to appeal a random UUID."
+                }
+                """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(post("/api/messages/appeals")
+                        .header("X-Auth-Token", victimToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(nonExistentPayload))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MESSAGE_THREAD_ACCESS_DENIED"));
+
+        // 2. Sanção pertence apenas a VictimPlayer
+        UUID victimSanctionId = createSanctionForEmail(
+                "victim@herrcht.test",
+                "mod2@herrcht.test",
+                SanctionType.WARNING,
+                null,
+                "Off-topic behavior"
+        );
+
+        // 3. IntruderPlayer tenta abrir apelação usando a sanção de VictimPlayer (IDOR)
+        String idorPayload = """
+                {
+                  "sanctionId": "%s",
+                  "subject": "Appealing someone else sanction",
+                  "body": "Should be denied."
+                }
+                """.formatted(victimSanctionId);
+
+        mockMvc.perform(post("/api/messages/appeals")
+                        .header("X-Auth-Token", intruderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(idorPayload))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MESSAGE_THREAD_ACCESS_DENIED"));
+    }
+
+    @Test
+    @DisplayName("Should reuse existing appeal thread instead of creating duplicates for the same sanction")
+    void shouldReuseExistingAppealThreadPerSanction() throws Exception {
+        String playerToken = registerAndLogin("dedup@herrcht.test", "DedupPlayer", "StrongPass123!");
+        String modToken = createStaffUserAndLogin("mod3@herrcht.test", "ModGuardian3", "StrongPass123!");
+
+        UUID sanctionId = createSanctionForEmail(
+                "dedup@herrcht.test",
+                "mod3@herrcht.test",
+                SanctionType.WARNING,
+                null,
+                "Rule violation test"
+        );
+
+        // Primeira chamada cria a thread de apelação
+        MvcResult firstAppeal = mockMvc.perform(post("/api/messages/appeals")
+                        .header("X-Auth-Token", playerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sanctionId": "%s",
+                                  "subject": "First appeal",
+                                  "body": "Initial explanation."
+                                }
+                                """.formatted(sanctionId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        String firstThreadId = objectMapper.readTree(firstAppeal.getResponse().getContentAsString())
+                .get("id")
+                .asText();
+
+        // Segunda chamada para a mesma sanção deve anexar mensagem na mesma thread (sem duplicar)
+        mockMvc.perform(post("/api/messages/appeals")
+                        .header("X-Auth-Token", playerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sanctionId": "%s",
+                                  "subject": "Duplicate attempt",
+                                  "body": "Additional details for the same sanction."
+                                }
+                                """.formatted(sanctionId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(firstThreadId))
+                .andExpect(jsonPath("$.messages", hasSize(2)));
+
+        // Confirma na visão da moderação que existe apenas 1 thread aberta
+        mockMvc.perform(get("/api/moderation/appeals")
+                        .header("X-Auth-Token", modToken)
+                        .param("status", "OPEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].id").value(firstThreadId));
+
+        // Fecha a thread e valida que uma terceira tentativa via /api/messages/appeals também é barrada
+        mockMvc.perform(post("/api/moderation/appeals/{threadId}/close", firstThreadId)
+                        .header("X-Auth-Token", modToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/messages/appeals")
+                        .header("X-Auth-Token", playerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sanctionId": "%s",
+                                  "subject": "Reopen attempt",
+                                  "body": "Trying after closure."
+                                }
+                                """.formatted(sanctionId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MESSAGE_THREAD_CLOSED"));
     }
 }

@@ -306,18 +306,49 @@ public class ModerationService implements ModerationEnforcementPort {
                 ));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isSanctionOwnedByUser(UUID sanctionId, UUID userId) {
+        if (sanctionId == null || userId == null) {
+            return false;
+        }
+        return sanctionRepository.findById(sanctionId)
+                .map(sanction -> sanction.getTargetUserId().equals(userId))
+                .orElse(false);
+    }
+
+    @Override
     @Transactional
     public void validateAndAttachAppeal(UUID playerUserId, UUID sanctionId, UUID appealThreadId) {
+        if (playerUserId == null || sanctionId == null || appealThreadId == null) {
+            throw new ModerationDomainException(
+                    ErrorCode.MESSAGE_THREAD_ACCESS_DENIED,
+                    "Player, sanction, and appeal thread identifiers are required."
+            );
+        }
+
         ModerationSanction sanction = sanctionRepository.findById(sanctionId)
-                .orElseThrow(() -> new ModerationDomainException(ErrorCode.MODERATION_SANCTION_NOT_FOUND));
+                .orElseThrow(() -> new ModerationDomainException(
+                        ErrorCode.MESSAGE_THREAD_ACCESS_DENIED,
+                        "Sanction not found."
+                ));
 
         if (!sanction.getTargetUserId().equals(playerUserId)) {
-            throw new ModerationDomainException(ErrorCode.MODERATION_APPEAL_INVALID_SANCTION);
+            throw new ModerationDomainException(
+                    ErrorCode.MESSAGE_THREAD_ACCESS_DENIED,
+                    "Sanction does not belong to the authenticated player."
+            );
         }
-        if (sanction.getAppealThreadId() == null) {
-            sanction.setAppealThreadId(appealThreadId);
-            sanctionRepository.save(sanction);
+
+        if (sanction.getAppealThreadId() != null && !sanction.getAppealThreadId().equals(appealThreadId)) {
+            throw new ModerationDomainException(
+                    ErrorCode.MESSAGE_THREAD_ACCESS_DENIED,
+                    "An appeal thread is already attached to this sanction."
+            );
         }
+
+        sanction.setAppealThreadId(appealThreadId);
+        sanctionRepository.save(sanction);
     }
 
     // =========================================================================

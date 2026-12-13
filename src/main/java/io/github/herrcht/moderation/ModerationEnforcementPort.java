@@ -10,6 +10,10 @@ public interface ModerationEnforcementPort {
 
     Optional<ActiveRestriction> findActiveChatMute(UUID userId);
 
+    boolean isSanctionOwnedByUser(UUID sanctionId, UUID userId);
+
+    void validateAndAttachAppeal(UUID playerUserId, UUID sanctionId, UUID appealThreadId);
+
     record ActiveRestriction(
             UUID sanctionId,
             String type,

@@ -23,5 +23,9 @@ public interface MessageThreadRepository extends JpaRepository<MessageThread, UU
             Pageable pageable
     );
 
-    Optional<MessageThread> findByReferenceTypeAndReferenceId(String referenceType, UUID referenceId);
+    Optional<MessageThread> findByChannelTypeAndReferenceTypeAndReferenceId(
+            ChannelType channelType,
+            String referenceType,
+            UUID referenceId
+    );
 }

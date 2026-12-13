@@ -198,37 +198,78 @@ public class MessagingService implements SystemNotificationPort {
         String subject = sanitizeAndValidateSubject(rawSubject);
         String body = sanitizeAndValidateBody(rawBody);
 
-        if (sanctionId != null) {
-            Optional<MessageThread> existing = threadRepository.findByReferenceTypeAndReferenceId("SANCTION", sanctionId);
-            if (existing.isPresent()) {
-                return replyToThread(playerUserId, existing.get().getId(), body);
-            }
+        // 1. Filtro por ausência, inexistência ou posse da sanção via ModerationEnforcementPort
+        if (sanctionId == null || !moderationEnforcementPort.isSanctionOwnedByUser(sanctionId, playerUserId)) {
+            log.warn("Messaging audit [MODERATION_APPEAL_DENIED]: playerId={}, sanctionId={}, reason=INVALID_OR_UNOWNED_SANCTION",
+                    playerUserId, sanctionId);
+            throw new MessagingDomainException(
+                    ErrorCode.MESSAGE_THREAD_ACCESS_DENIED,
+                    "Sanction not found or does not belong to the authenticated player."
+            );
         }
 
-        Instant now = Instant.now();
-        MessageThread thread = threadRepository.save(new MessageThread(
-                UUID.randomUUID(),
-                ChannelType.MODERATION_APPEAL,
-                subject,
-                ThreadStatus.OPEN,
-                sanctionId != null ? "SANCTION" : null,
-                sanctionId,
-                playerUserId,
-                now
-        ));
+        // 2. Filtro por duplicação: busca exclusivamente no canal MODERATION_APPEAL
+        Optional<MessageThread> existingAppeal = threadRepository
+                .findByChannelTypeAndReferenceTypeAndReferenceId(
+                        ChannelType.MODERATION_APPEAL,
+                        "SANCTION",
+                        sanctionId
+                );
 
-        participantRepository.save(new MessageThreadParticipant(
-                UUID.randomUUID(), thread, playerUserId, ParticipantRole.PLAYER, now, now
-        ));
+        if (existingAppeal.isPresent()) {
+            MessageThread thread = existingAppeal.get();
+            // Caso o jogador tenha ocultado a thread anteriormente, reexibe antes de responder
+            participantRepository.findByThreadIdAndUserId(thread.getId(), playerUserId)
+                    .ifPresent(p -> {
+                        if (p.getDeletedAt() != null) {
+                            p.setDeletedAt(null);
+                            participantRepository.save(p);
+                        }
+                    });
+            return replyToThread(playerUserId, thread.getId(), body);
+        }
 
-        Message firstMessage = messageRepository.save(new Message(
-                UUID.randomUUID(), thread, playerUserId, SenderType.PLAYER, body, now
-        ));
+        // 3. Criação da thread única de apelação + vínculo na sanção
+        try {
+            Instant now = Instant.now();
+            UUID threadId = UUID.randomUUID();
 
-        log.info("Messaging audit [MODERATION_APPEAL_OPENED]: threadId={}, playerId={}, sanctionId={}",
-                thread.getId(), playerUserId, sanctionId);
+            MessageThread thread = threadRepository.saveAndFlush(new MessageThread(
+                    threadId,
+                    ChannelType.MODERATION_APPEAL,
+                    subject,
+                    ThreadStatus.OPEN,
+                    "SANCTION",
+                    sanctionId,
+                    playerUserId,
+                    now
+            ));
 
-        return buildDetailView(thread, List.of(firstMessage));
+            // Valida e anexa o appealThreadId na ModerationSanction (mesma transação)
+            moderationEnforcementPort.validateAndAttachAppeal(playerUserId, sanctionId, thread.getId());
+
+            participantRepository.save(new MessageThreadParticipant(
+                    UUID.randomUUID(), thread, playerUserId, ParticipantRole.PLAYER, now, now
+            ));
+
+            Message firstMessage = messageRepository.save(new Message(
+                    UUID.randomUUID(), thread, playerUserId, SenderType.PLAYER, body, now
+            ));
+
+            log.info("Messaging audit [MODERATION_APPEAL_OPENED]: threadId={}, playerId={}, sanctionId={}",
+                    thread.getId(), playerUserId, sanctionId);
+
+            return buildDetailView(thread, List.of(firstMessage));
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            MessageThread concurrentThread = threadRepository
+                    .findByChannelTypeAndReferenceTypeAndReferenceId(
+                            ChannelType.MODERATION_APPEAL,
+                            "SANCTION",
+                            sanctionId
+                    )
+                    .orElseThrow(() -> ex);
+            return replyToThread(playerUserId, concurrentThread.getId(), body);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -446,10 +487,15 @@ public class MessagingService implements SystemNotificationPort {
                 ? SenderType.MODERATOR
                 : SenderType.PLAYER;
 
-        moderationEnforcementPort.findActiveChatMute(userId).ifPresent(mute -> {
-            throw new MessagingDomainException(ErrorCode.USER_MUTED,
-                    "You are currently muted (" + mute.type() + "). Reason: " + mute.reason());
-        });
+        // Jogador silenciado ainda pode se defender dentro do canal MODERATION_APPEAL
+        if (thread.getChannelType() != ChannelType.MODERATION_APPEAL) {
+            moderationEnforcementPort.findActiveChatMute(userId).ifPresent(mute -> {
+                throw new MessagingDomainException(
+                        ErrorCode.USER_MUTED,
+                        "You are currently muted (" + mute.type() + "). Reason: " + mute.reason()
+                );
+            });
+        }
 
         messageRepository.save(new Message(
                 UUID.randomUUID(), thread, userId, senderType, body, now
