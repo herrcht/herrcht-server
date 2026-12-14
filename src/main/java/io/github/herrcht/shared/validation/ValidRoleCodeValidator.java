@@ -3,7 +3,7 @@ package io.github.herrcht.shared.validation;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
-public class RoleCodeValidator implements ConstraintValidator<ValidRoleCode, String> {
+public class ValidRoleCodeValidator implements ConstraintValidator<ValidRoleCode, String> {
 
     @Override
     public boolean isValid(String value, ConstraintValidatorContext context) {

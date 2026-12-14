@@ -53,6 +53,8 @@ public class RoleService {
     public Role createRole(String rawCode, String name, String description, int priority, Set<Permission> permissions) {
         String normalizedCode = normalizeCode(rawCode);
         if (roleRepository.existsByCode(normalizedCode)) {
+            log.warn("Iam audit [ROLE_CREATE_REJECTED]: actor={}, code={}, reason=ROLE_CODE_ALREADY_IN_USE",
+                    SecurityActorResolver.currentActor(), sanitizeForLog(normalizedCode));
             throw new RoleCodeAlreadyInUseException();
         }
 
@@ -68,8 +70,8 @@ public class RoleService {
                 .build();
 
         Role saved = roleRepository.save(role);
-        log.info("Iam audit [ROLE_CREATED]: actor={}, roleId={}, code={}, permissions={}",
-                SecurityActorResolver.currentActor(), saved.getId(), saved.getCode(), saved.getPermissions());
+        log.info("Iam audit [ROLE_CREATED]: actor={}, roleId={}, code={}, priority={}, permissions={}",
+                SecurityActorResolver.currentActor(), saved.getId(), saved.getCode(), saved.getPriority(), saved.getPermissions());
         return saved;
     }
 
@@ -91,8 +93,8 @@ public class RoleService {
         role.getPermissions().addAll(sanitizedPermissions);
 
         Role saved = roleRepository.save(role);
-        log.info("Iam audit [ROLE_UPDATED]: actor={}, roleId={}, code={}, permissions={}",
-                SecurityActorResolver.currentActor(), saved.getId(), saved.getCode(), saved.getPermissions());
+        log.info("Iam audit [ROLE_UPDATED]: actor={}, roleId={}, code={}, priority={}, permissions={}",
+                SecurityActorResolver.currentActor(), saved.getId(), saved.getCode(), saved.getPriority(), saved.getPermissions());
         return saved;
     }
 
@@ -105,6 +107,8 @@ public class RoleService {
             throw new SystemRoleModificationForbiddenException();
         }
         if (userRepository.existsByRoleId(roleId)) {
+            log.warn("Iam audit [ROLE_DELETE_REJECTED]: actor={}, roleId={}, code={}, reason=ROLE_IN_USE",
+                    SecurityActorResolver.currentActor(), role.getId(), role.getCode());
             throw new RoleInUseException();
         }
         roleRepository.delete(role);
@@ -123,5 +127,9 @@ public class RoleService {
         EnumSet<Permission> copy = EnumSet.copyOf(permissions);
         copy.removeAll(CONSOLIDATION_PERMISSIONS);
         return copy;
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("[\\r\\n\\t]", " ");
     }
 }

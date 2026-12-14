@@ -48,13 +48,21 @@ public class MessagingService implements SystemNotificationPort {
         String body = sanitizeAndValidateBody(rawBody);
 
         UserIdentityLookup.UserSummary recipient = userLookup.findByNickname(recipientNickname)
-                .orElseThrow(() -> new MessagingDomainException(ErrorCode.MESSAGE_RECIPIENT_NOT_FOUND));
+                .orElseThrow(() -> {
+                    log.warn("Messaging audit [DIRECT_THREAD_REJECTED]: senderId={}, recipientNickname=\"{}\", reason=RECIPIENT_NOT_FOUND",
+                            senderUserId, sanitizeForLog(recipientNickname));
+                    return new MessagingDomainException(ErrorCode.MESSAGE_RECIPIENT_NOT_FOUND);
+                });
 
         if (senderUserId.equals(recipient.id())) {
+            log.warn("Messaging audit [DIRECT_THREAD_REJECTED]: senderId={}, reason=SELF_MESSAGE_FORBIDDEN",
+                    senderUserId);
             throw new MessagingDomainException(ErrorCode.SELF_MESSAGE_FORBIDDEN);
         }
 
         moderationEnforcementPort.findActiveChatMute(senderUserId).ifPresent(mute -> {
+            log.warn("Messaging audit [DIRECT_THREAD_BLOCKED_MUTED]: senderId={}, recipientId={}, restrictionType={}",
+                    senderUserId, recipient.id(), mute.type());
             throw new MessagingDomainException(ErrorCode.USER_MUTED,
                     "You are currently muted (" + mute.type() + "). Reason: " + mute.reason());
         });
@@ -82,8 +90,8 @@ public class MessagingService implements SystemNotificationPort {
                 UUID.randomUUID(), thread, senderUserId, SenderType.PLAYER, body, now
         ));
 
-        log.info("Messaging audit [DIRECT_THREAD_CREATED]: threadId={}, senderId={}, recipientId={}",
-                thread.getId(), senderUserId, recipient.id());
+        log.info("Messaging audit [DIRECT_THREAD_CREATED]: threadId={}, messageId={}, senderId={}, recipientId={}",
+                thread.getId(), firstMessage.getId(), senderUserId, recipient.id());
 
         return buildDetailView(thread, List.of(firstMessage));
     }
@@ -105,6 +113,8 @@ public class MessagingService implements SystemNotificationPort {
         String body = sanitizeAndValidateBody(rawBody);
 
         if (userLookup.findById(targetUserId).isEmpty()) {
+            log.warn("Messaging audit [SYSTEM_NOTIFICATION_REJECTED]: targetUserId={}, referenceType={}, referenceId={}, reason=RECIPIENT_NOT_FOUND",
+                    targetUserId, referenceType, referenceId);
             throw new MessagingDomainException(ErrorCode.MESSAGE_RECIPIENT_NOT_FOUND);
         }
 
@@ -124,12 +134,12 @@ public class MessagingService implements SystemNotificationPort {
                 UUID.randomUUID(), thread, targetUserId, ParticipantRole.SYSTEM_TARGET, null, now
         ));
 
-        messageRepository.save(new Message(
+        Message savedMessage = messageRepository.save(new Message(
                 UUID.randomUUID(), thread, null, SenderType.SYSTEM, body, now
         ));
 
-        log.info("Messaging audit [SYSTEM_NOTIFICATION_SENT]: threadId={}, targetUserId={}, referenceType={}, referenceId={}",
-                thread.getId(), targetUserId, referenceType, referenceId);
+        log.info("Messaging audit [SYSTEM_NOTIFICATION_SENT]: threadId={}, messageId={}, targetUserId={}, referenceType={}, referenceId={}",
+                thread.getId(), savedMessage.getId(), targetUserId, referenceType, referenceId);
 
         return thread.getId();
     }
@@ -179,7 +189,7 @@ public class MessagingService implements SystemNotificationPort {
         }
 
         log.info("Messaging audit [SYSTEM_BROADCAST_SENT]: actorUserId={}, targetRole={}, recipientCount={}",
-                actorUserId, filterByRole ? targetRoleCode.trim().toUpperCase(Locale.ROOT) : "ALL_NON_STAFF", deliveredCount);
+                actorUserId, filterByRole ? sanitizeForLog(targetRoleCode.trim().toUpperCase(Locale.ROOT)) : "ALL_NON_STAFF", deliveredCount);
 
         return deliveredCount;
     }
@@ -226,6 +236,8 @@ public class MessagingService implements SystemNotificationPort {
                             participantRepository.save(p);
                         }
                     });
+            log.info("Messaging audit [MODERATION_APPEAL_CONTINUED]: threadId={}, playerId={}, sanctionId={}",
+                    thread.getId(), playerUserId, sanctionId);
             return replyToThread(playerUserId, thread.getId(), body);
         }
 
@@ -256,8 +268,8 @@ public class MessagingService implements SystemNotificationPort {
                     UUID.randomUUID(), thread, playerUserId, SenderType.PLAYER, body, now
             ));
 
-            log.info("Messaging audit [MODERATION_APPEAL_OPENED]: threadId={}, playerId={}, sanctionId={}",
-                    thread.getId(), playerUserId, sanctionId);
+            log.info("Messaging audit [MODERATION_APPEAL_OPENED]: threadId={}, messageId={}, playerId={}, sanctionId={}",
+                    thread.getId(), firstMessage.getId(), playerUserId, sanctionId);
 
             return buildDetailView(thread, List.of(firstMessage));
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
@@ -324,6 +336,8 @@ public class MessagingService implements SystemNotificationPort {
             throw new MessagingDomainException(ErrorCode.MESSAGE_THREAD_ACCESS_DENIED);
         }
         if (thread.getStatus() == ThreadStatus.CLOSED) {
+            log.warn("Messaging audit [MODERATION_REPLY_DENIED]: moderatorId={}, threadId={}, reason=THREAD_CLOSED",
+                    moderatorUserId, threadId);
             throw new MessagingDomainException(ErrorCode.MESSAGE_THREAD_CLOSED);
         }
 
@@ -350,8 +364,8 @@ public class MessagingService implements SystemNotificationPort {
         thread.setLastMessageAt(now);
         threadRepository.save(thread);
 
-        log.info("Messaging audit [MODERATION_APPEAL_REPLIED]: threadId={}, moderatorId={}",
-                threadId, moderatorUserId);
+        log.info("Messaging audit [MODERATION_APPEAL_REPLIED]: threadId={}, messageId={}, moderatorId={}",
+                threadId, saved.getId(), moderatorUserId);
 
         String modNickname = userLookup.findById(moderatorUserId)
                 .map(UserIdentityLookup.UserSummary::nickname)
@@ -366,6 +380,8 @@ public class MessagingService implements SystemNotificationPort {
                 .orElseThrow(() -> new MessagingDomainException(ErrorCode.MESSAGE_THREAD_NOT_FOUND));
 
         if (thread.getChannelType() != ChannelType.MODERATION_APPEAL) {
+            log.warn("Messaging audit [MODERATION_CLOSE_DENIED]: moderatorId={}, threadId={}, reason=INVALID_CHANNEL",
+                    moderatorUserId, threadId);
             throw new MessagingDomainException(ErrorCode.MESSAGE_THREAD_ACCESS_DENIED);
         }
 
@@ -474,11 +490,12 @@ public class MessagingService implements SystemNotificationPort {
         MessageThreadParticipant senderParticipant = participantRepository.findByThreadIdAndUserId(threadId, userId)
                 .filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> {
-                    log.warn("Messaging audit [THREAD_REPLY_DENIED]: userId={}, threadId={}", userId, threadId);
+                    log.warn("Messaging audit [THREAD_REPLY_DENIED]: userId={}, threadId={}, reason=NOT_PARTICIPANT", userId, threadId);
                     return new MessagingDomainException(ErrorCode.MESSAGE_THREAD_ACCESS_DENIED);
                 });
 
         if (thread.getStatus() == ThreadStatus.CLOSED) {
+            log.warn("Messaging audit [THREAD_REPLY_DENIED]: userId={}, threadId={}, reason=THREAD_CLOSED", userId, threadId);
             throw new MessagingDomainException(ErrorCode.MESSAGE_THREAD_CLOSED);
         }
 
@@ -490,6 +507,8 @@ public class MessagingService implements SystemNotificationPort {
         // Jogador silenciado ainda pode se defender dentro do canal MODERATION_APPEAL
         if (thread.getChannelType() != ChannelType.MODERATION_APPEAL) {
             moderationEnforcementPort.findActiveChatMute(userId).ifPresent(mute -> {
+                log.warn("Messaging audit [THREAD_REPLY_BLOCKED_MUTED]: userId={}, threadId={}, channelType={}, restrictionType={}",
+                        userId, threadId, thread.getChannelType(), mute.type());
                 throw new MessagingDomainException(
                         ErrorCode.USER_MUTED,
                         "You are currently muted (" + mute.type() + "). Reason: " + mute.reason()
@@ -497,7 +516,7 @@ public class MessagingService implements SystemNotificationPort {
             });
         }
 
-        messageRepository.save(new Message(
+        Message savedMessage = messageRepository.save(new Message(
                 UUID.randomUUID(), thread, userId, senderType, body, now
         ));
 
@@ -516,8 +535,8 @@ public class MessagingService implements SystemNotificationPort {
             }
         }
 
-        log.info("Messaging audit [THREAD_REPLIED]: threadId={}, userId={}, channelType={}",
-                threadId, userId, thread.getChannelType());
+        log.info("Messaging audit [THREAD_REPLIED]: threadId={}, messageId={}, userId={}, channelType={}",
+                threadId, savedMessage.getId(), userId, thread.getChannelType());
 
         List<Message> allMessages = messageRepository.findAllByThreadIdOrderByCreatedAtAsc(threadId, Pageable.unpaged()).getContent();
         return buildDetailView(thread, allMessages);
@@ -630,6 +649,10 @@ public class MessagingService implements SystemNotificationPort {
             return text;
         }
         return text.substring(0, maxLen - 3) + "...";
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
     }
 
     public record ParticipantView(UUID userId, String nickname, ParticipantRole role) {}

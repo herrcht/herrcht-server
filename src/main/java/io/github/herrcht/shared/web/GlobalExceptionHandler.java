@@ -2,6 +2,7 @@ package io.github.herrcht.shared.web;
 
 import io.github.herrcht.shared.exception.DomainException;
 import io.github.herrcht.shared.exception.ErrorCode;
+import io.github.herrcht.shared.security.AuthenticatedActor;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -30,9 +31,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DomainException.class)
     public ProblemDetail handleDomainException(DomainException ex, HttpServletRequest request) {
-        if (isAdministrativePath(request.getRequestURI())) {
+        String safePath = sanitizeForLog(request.getRequestURI());
+        if (isAdministrativePath(safePath)) {
             log.warn("Security audit [ADMIN_OPERATION_FAILED]: actor={}, method={}, path={}, remoteAddr={}, code={}",
-                    resolveActorName(), request.getMethod(), request.getRequestURI(), request.getRemoteAddr(), ex.getErrorCode());
+                    resolveActorIdentifier(), request.getMethod(), safePath, request.getRemoteAddr(), ex.getErrorCode());
         }
         return buildProblemDetail(ex.getErrorCode(), ex.getMessage(), request);
     }
@@ -40,7 +42,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthenticationException(AuthenticationException ex, HttpServletRequest request) {
         log.warn("Security audit [AUTHENTICATION_FAILED]: method={}, path={}, remoteAddr={}, reason={}",
-                request.getMethod(), request.getRequestURI(), request.getRemoteAddr(), ex.getClass().getSimpleName());
+                request.getMethod(), sanitizeForLog(request.getRequestURI()), request.getRemoteAddr(), ex.getClass().getSimpleName());
         return buildProblemDetail(ErrorCode.INVALID_CREDENTIALS, ErrorCode.INVALID_CREDENTIALS.getDefaultDetail(), request);
     }
 
@@ -58,10 +60,18 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ProblemDetail handleIllegalArgumentException(IllegalArgumentException ex, HttpServletRequest request) {
+        String detail = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : ErrorCode.VALIDATION_ERROR.getDefaultDetail();
+        return buildProblemDetail(ErrorCode.VALIDATION_ERROR, detail, request);
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDeniedException(AccessDeniedException ex, HttpServletRequest request) {
         log.warn("Security audit [ACCESS_DENIED]: actor={}, method={}, path={}, remoteAddr={}",
-                resolveActorName(), request.getMethod(), request.getRequestURI(), request.getRemoteAddr());
+                resolveActorIdentifier(), request.getMethod(), sanitizeForLog(request.getRequestURI()), request.getRemoteAddr());
         return buildProblemDetail(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.getDefaultDetail(), request);
     }
 
@@ -78,7 +88,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpectedException(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception [INTERNAL_ERROR]: actor={}, method={}, path={}, remoteAddr={}",
-                resolveActorName(), request.getMethod(), request.getRequestURI(), request.getRemoteAddr(), ex);
+                resolveActorIdentifier(), request.getMethod(), sanitizeForLog(request.getRequestURI()), request.getRemoteAddr(), ex);
 
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.INTERNAL_SERVER_ERROR,
@@ -91,19 +101,23 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
-    private String resolveActorName() {
+    private String resolveActorIdentifier() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated() || authentication instanceof AnonymousAuthenticationToken) {
             return "anonymous";
         }
-        return authentication.getName();
+        if (authentication.getPrincipal() instanceof AuthenticatedActor actor && actor.getId() != null) {
+            return actor.getId().toString();
+        }
+        return sanitizeForLog(authentication.getName());
     }
 
     private boolean isAdministrativePath(String path) {
         return path.startsWith("/api/iam/users")
                 || path.startsWith("/api/iam/roles")
-                || path.startsWith("/api/moderation/sanctions")
-                || path.startsWith("/api/moderation/broadcast");
+                || path.startsWith("/api/moderation/staff/")
+                || path.startsWith("/api/moderation/appeals")
+                || path.startsWith("/api/messages/system/broadcast");
     }
 
     private ProblemDetail buildProblemDetail(ErrorCode errorCode, String detail, HttpServletRequest request) {
@@ -113,5 +127,9 @@ public class GlobalExceptionHandler {
         problem.setProperty("code", errorCode.name());
         problem.setProperty("timestamp", Instant.now());
         return problem;
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
     }
 }

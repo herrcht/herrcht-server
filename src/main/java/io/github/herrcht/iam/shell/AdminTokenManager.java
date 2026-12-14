@@ -1,3 +1,4 @@
+
 package io.github.herrcht.iam.shell;
 
 import io.github.herrcht.shared.config.ServerProperties;
@@ -91,7 +92,7 @@ public class AdminTokenManager {
         try {
             this.activeToken = loadOrGenerateToken(Path.of(serverProperties.getAdminShell().getTokenFile()));
             log.info(
-                    "Admin Shell Management API bound to {}:{} (token file: {})",
+                    "Shell audit [ADMIN_SHELL_READY]: bindAddress={}, port={}, tokenFile={}",
                     serverProperties.getAdminShell().getBindAddress(),
                     serverProperties.getAdminShell().getPort(),
                     serverProperties.getAdminShell().getTokenFile()

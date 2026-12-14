@@ -46,9 +46,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         String clientIp = request.getRemoteAddr();
+        String safePath = sanitizeForLog(request.getRequestURI());
         if (rateLimitConfig.isWarnOnPrivateIp() && isPrivateOrInternalIp(clientIp)) {
             log.warn("Notice [PRIVATE_CLIENT_IP]: Request received with private/internal remoteAddr=[{}] on path=[{}]. Verify reverse proxy X-Forwarded-For headers and HERRCHT_INTERNAL_PROXIES.",
-                    clientIp, request.getRequestURI());
+                    clientIp, safePath);
         }
 
         int limit = rateLimitConfig.getRequestsPerMinute();
@@ -61,8 +62,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         response.setHeader("X-RateLimit-Remaining", String.valueOf(remaining));
 
         if (currentCount > limit) {
-            log.warn("Security audit [RATE_LIMIT_EXCEEDED]: method={}, path={}, ip={}, limit={}",
-                    request.getMethod(), request.getRequestURI(), clientIp, limit);
+            if (currentCount == limit + 1 || currentCount % 100 == 0) {
+                log.warn("Security audit [RATE_LIMIT_EXCEEDED]: method={}, path={}, ip={}, count={}, limit={}",
+                        request.getMethod(), safePath, clientIp, currentCount, limit);
+            }
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setContentType("application/problem+json");
             response.getWriter().write("""
@@ -77,7 +80,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     """.formatted(
                     ErrorCode.RATE_LIMIT_EXCEEDED.slug(),
                     ErrorCode.RATE_LIMIT_EXCEEDED.getDefaultDetail(),
-                    request.getRequestURI(),
+                    escapeJson(safePath),
                     ErrorCode.RATE_LIMIT_EXCEEDED.name()
             ));
             return;
@@ -100,5 +103,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         } catch (UnknownHostException ignored) {
             return false;
         }
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
+    }
+
+    private static String escapeJson(String value) {
+        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

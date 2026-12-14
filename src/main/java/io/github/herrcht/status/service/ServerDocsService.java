@@ -38,6 +38,7 @@ public class ServerDocsService {
                 return;
             }
 
+            int generatedCount = 0;
             for (String docName : DOC_NAMES) {
                 String defaultFileName = formatLocalizedFileName(docName, DEFAULT_LANG);
                 Path targetFile = docsPath.resolve(defaultFileName).normalize();
@@ -45,10 +46,13 @@ public class ServerDocsService {
                     ClassPathResource example = new ClassPathResource("docs-examples/" + docName + ".md");
                     try (InputStream is = example.getInputStream()) {
                         Files.copy(is, targetFile, StandardCopyOption.REPLACE_EXISTING);
+                        generatedCount++;
                         log.info("Generated default documentation file: {}", targetFile);
                     }
                 }
             }
+            log.info("Server docs directory ready: path={}, defaultLang={}, generatedDefaults={}",
+                    docsPath, DEFAULT_LANG, generatedCount);
         } catch (AccessDeniedException e) {
             log.warn(
                     "Permission denied while initializing external docs directory '{}' as user '{}' (denied path: '{}', reason: '{}'). Falling back to bundled classpath docs.",
@@ -88,16 +92,22 @@ public class ServerDocsService {
         Path localizedPath = docsDir.resolve(formatLocalizedFileName(docName, lang)).normalize();
         Path defaultPath = docsDir.resolve(formatLocalizedFileName(docName, DEFAULT_LANG)).normalize();
 
+        if (!localizedPath.startsWith(docsDir) || !defaultPath.startsWith(docsDir)) {
+            log.warn("Security audit [DOCS_PATH_TRAVERSAL_BLOCKED]: doc={}, requestedLang={}",
+                    docName, sanitizeForLog(lang));
+            return "";
+        }
+
         try {
             String rawContent;
-            if (localizedPath.startsWith(docsDir) && Files.exists(localizedPath)) {
+            if (Files.exists(localizedPath)) {
                 rawContent = Files.readString(localizedPath, StandardCharsets.UTF_8);
-            } else if (defaultPath.startsWith(docsDir) && Files.exists(defaultPath)) {
+            } else if (Files.exists(defaultPath)) {
                 log.debug("Docs localization fallback: doc={}, requestedLang={}, fallbackFile={}",
-                        docName, lang, defaultPath.getFileName());
+                        docName, sanitizeForLog(lang), defaultPath.getFileName());
                 rawContent = Files.readString(defaultPath, StandardCharsets.UTF_8);
             } else {
-                log.debug("Docs classpath fallback: doc={}, requestedLang={}", docName, lang);
+                log.debug("Docs classpath fallback: doc={}, requestedLang={}", docName, sanitizeForLog(lang));
                 ClassPathResource fallback = new ClassPathResource("docs-examples/" + docName + ".md");
                 rawContent = fallback.getContentAsString(StandardCharsets.UTF_8);
             }
@@ -106,7 +116,7 @@ public class ServerDocsService {
             log.error(
                     "Failed to read doc '{}' for language '{}' from '{}' ({}: {})",
                     docName,
-                    lang,
+                    sanitizeForLog(lang),
                     docsDir,
                     e.getClass().getSimpleName(),
                     e.getMessage(),
@@ -127,5 +137,9 @@ public class ServerDocsService {
         return content
                 .replace("<", "&lt;")
                 .replace(">", "&gt;");
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
     }
 }

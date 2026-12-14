@@ -3,14 +3,19 @@ package io.github.herrcht.iam;
 import io.github.herrcht.iam.exception.SessionNotFoundException;
 import io.github.herrcht.iam.repository.UserRepository;
 import io.github.herrcht.iam.service.SessionService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.core.ResolvableType;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.MapSession;
+import org.springframework.session.Session;
 
 import java.time.Instant;
 import java.util.Map;
@@ -22,6 +27,9 @@ import static org.mockito.Mockito.*;
 class SessionServiceTest {
 
     @Mock
+    private ObjectProvider<FindByIndexNameSessionRepository<? extends Session>> sessionRepositoryProvider;
+
+    @Mock
     private FindByIndexNameSessionRepository<MapSession> sessionRepository;
 
     @Mock
@@ -29,6 +37,12 @@ class SessionServiceTest {
 
     @InjectMocks
     private SessionService sessionService;
+
+    @BeforeEach
+    void setUp() {
+        lenient().when(sessionRepositoryProvider.getIfAvailable())
+                .thenReturn((FindByIndexNameSessionRepository) sessionRepository);
+    }
 
     @Test
     @DisplayName("Should list own active sessions marking current session")

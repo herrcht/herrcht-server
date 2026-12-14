@@ -80,7 +80,7 @@ public class WorldStartupRunner implements ApplicationRunner {
                         check.currentAcceleration());
             } else if (check.changed()) {
                 log.info(
-                        "Startup massive recalculation completed across {} colonies ({}x -> {}x).",
+                        "Economy audit [STARTUP_MASSIVE_RECALCULATION]: processedColonies={}, fromAcceleration={}x, toAcceleration={}x",
                         processedColonies,
                         check.previousAcceleration(),
                         check.currentAcceleration()

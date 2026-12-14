@@ -32,13 +32,22 @@ public class ChatChannelService {
     }
 
     public ChatChannel validateChannelAccess(String channelCode, boolean hasStaffPermission) {
+        return validateChannelAccess(null, channelCode, hasStaffPermission);
+    }
+
+    public ChatChannel validateChannelAccess(UUID userId, String channelCode, boolean hasStaffPermission) {
         if (!serverProperties.getMessaging().getChat().isEnabled()) {
             throw new MessagingDomainException(ErrorCode.CHAT_DISABLED);
         }
         ChatChannel channel = ChatChannel.fromCode(channelCode)
-                .orElseThrow(() -> new MessagingDomainException(ErrorCode.CHAT_CHANNEL_NOT_FOUND));
+                .orElseThrow(() -> {
+                    log.warn("Chat audit [CHANNEL_NOT_FOUND]: userId={}, channelCode={}",
+                            userId, sanitizeForLog(channelCode));
+                    return new MessagingDomainException(ErrorCode.CHAT_CHANNEL_NOT_FOUND);
+                });
 
         if (channel.isStaffOnly() && !hasStaffPermission) {
+            log.warn("Chat audit [CHANNEL_ACCESS_DENIED]: userId={}, channel={}", userId, channel.name());
             throw new MessagingDomainException(ErrorCode.CHAT_CHANNEL_FORBIDDEN);
         }
         return channel;
@@ -51,7 +60,7 @@ public class ChatChannelService {
             String channelCode,
             String rawContent
     ) {
-        ChatChannel channel = validateChannelAccess(channelCode, isStaff);
+        ChatChannel channel = validateChannelAccess(senderUserId, channelCode, isStaff);
 
         if (rawContent == null || rawContent.isBlank()) {
             throw new IllegalArgumentException("Chat message must not be blank.");
@@ -80,12 +89,18 @@ public class ChatChannelService {
         );
 
         if (serverProperties.getMessaging().getChat().isLogMessages()) {
-            String singleLineMessage = sanitized.replace('\n', ' ').replace('\r', ' ');
-            log.info("Chat audit [{}]: userId={}, nickname={}, message={}",
-                    channel.name(), senderUserId, senderNickname, singleLineMessage);
+            log.info("Chat audit [{}]: messageId={}, userId={}, nickname=\"{}\", staff={}, message={}",
+                    channel.name(), payload.id(), senderUserId, sanitizeForLog(senderNickname), isStaff, sanitizeForLog(sanitized));
         }
 
         return payload;
+    }
+
+    private static String sanitizeForLog(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replaceAll("\\p{Cntrl}", " ");
     }
 
     public record EphemeralChatMessage(

@@ -88,9 +88,14 @@ public class ModerationService implements ModerationEnforcementPort {
         String description = sanitizeRequiredText(rawDescription, 2000, "Report description");
 
         UserIdentityLookup.UserSummary target = userLookup.findByNickname(targetNickname)
-                .orElseThrow(() -> new ModerationDomainException(ErrorCode.MESSAGE_RECIPIENT_NOT_FOUND, "Reported player was not found."));
+                .orElseThrow(() -> {
+                    log.warn("Moderation audit [REPORT_REJECTED]: reporterId={}, targetNickname=\"{}\", reason=TARGET_NOT_FOUND",
+                            reporterUserId, sanitizeForLog(targetNickname));
+                    return new ModerationDomainException(ErrorCode.MESSAGE_RECIPIENT_NOT_FOUND, "Reported player was not found.");
+                });
 
         if (reporterUserId.equals(target.id())) {
+            log.warn("Moderation audit [REPORT_REJECTED]: reporterId={}, reason=SELF_REPORT_FORBIDDEN", reporterUserId);
             throw new ModerationDomainException(ErrorCode.SELF_REPORT_FORBIDDEN);
         }
 
@@ -99,6 +104,8 @@ public class ModerationService implements ModerationEnforcementPort {
                 reporterUserId, now.minus(Duration.ofHours(1))
         );
         if (recentReports >= MAX_REPORTS_PER_HOUR) {
+            log.warn("Moderation audit [REPORT_REJECTED]: reporterId={}, targetId={}, recentReports={}, reason=RATE_LIMITED",
+                    reporterUserId, target.id(), recentReports);
             throw new ModerationDomainException(ErrorCode.MODERATION_REPORT_RATE_LIMITED);
         }
 
@@ -108,6 +115,8 @@ public class ModerationService implements ModerationEnforcementPort {
                 List.of(ReportStatus.OPEN, ReportStatus.UNDER_REVIEW)
         );
         if (hasOpenDuplicate) {
+            log.warn("Moderation audit [REPORT_REJECTED]: reporterId={}, targetId={}, reason=DUPLICATE_OPEN_REPORT",
+                    reporterUserId, target.id());
             throw new ModerationDomainException(ErrorCode.MODERATION_DUPLICATE_REPORT);
         }
 
@@ -122,8 +131,8 @@ public class ModerationService implements ModerationEnforcementPort {
                 now
         ));
 
-        log.info("Moderation audit [REPORT_SUBMITTED]: reportId={}, reporterId={}, targetId={}, category={}, sourceType={}",
-                saved.getId(), reporterUserId, target.id(), category, saved.getSourceType());
+        log.info("Moderation audit [REPORT_SUBMITTED]: reportId={}, reporterId={}, targetId={}, category={}, sourceType={}, referenceId={}",
+                saved.getId(), reporterUserId, target.id(), category, saved.getSourceType(), referenceId);
 
         return toReportView(saved);
     }
@@ -153,6 +162,8 @@ public class ModerationService implements ModerationEnforcementPort {
                 .orElseThrow(() -> new ModerationDomainException(ErrorCode.MODERATION_REPORT_NOT_FOUND));
 
         if (report.isClosed()) {
+            log.warn("Moderation audit [REPORT_REVIEW_REJECTED]: reportId={}, moderatorId={}, currentStatus={}, reason=ALREADY_CLOSED",
+                    reportId, moderatorUserId, report.getStatus());
             throw new ModerationDomainException(ErrorCode.MODERATION_REPORT_ALREADY_CLOSED);
         }
 
@@ -169,8 +180,8 @@ public class ModerationService implements ModerationEnforcementPort {
 
         ModerationReport saved = reportRepository.save(report);
 
-        log.info("Moderation audit [REPORT_REVIEWED]: reportId={}, moderatorId={}, status={}, resultingSanctionId={}",
-                saved.getId(), moderatorUserId, nextStatus, resultingSanctionId);
+        log.info("Moderation audit [REPORT_REVIEWED]: reportId={}, moderatorId={}, targetId={}, status={}, resultingSanctionId={}",
+                saved.getId(), moderatorUserId, saved.getTargetUserId(), nextStatus, resultingSanctionId);
 
         return toReportView(saved);
     }
@@ -193,13 +204,18 @@ public class ModerationService implements ModerationEnforcementPort {
         String internalNote = sanitizeOptionalText(rawInternalNote, 1000);
 
         UserIdentityLookup.UserSummary target = userLookup.findByNickname(targetNickname)
-                .orElseThrow(() -> new ModerationDomainException(ErrorCode.MESSAGE_RECIPIENT_NOT_FOUND, "Target player was not found."));
+                .orElseThrow(() -> {
+                    log.warn("Moderation audit [SANCTION_REJECTED]: moderatorId={}, targetNickname=\"{}\", type={}, reason=TARGET_NOT_FOUND",
+                            moderatorUserId, sanitizeForLog(targetNickname), type);
+                    return new ModerationDomainException(ErrorCode.MESSAGE_RECIPIENT_NOT_FOUND, "Target player was not found.");
+                });
 
         if (moderatorUserId.equals(target.id())) {
+            log.warn("Moderation audit [SANCTION_REJECTED]: moderatorId={}, type={}, reason=SELF_SANCTION_FORBIDDEN",
+                    moderatorUserId, type);
             throw new ModerationDomainException(ErrorCode.SELF_SANCTION_FORBIDDEN);
         }
 
-        // No metodo issueSanction, substitua o bloco if (reportId != null) por:
         ModerationReport linkedReport = null;
         if (reportId != null) {
             linkedReport = reportRepository.findById(reportId)
@@ -228,6 +244,8 @@ public class ModerationService implements ModerationEnforcementPort {
             linkedReport.setResultingSanctionId(sanction.getId());
             linkedReport.setResolvedAt(now);
             reportRepository.save(linkedReport);
+            log.info("Moderation audit [REPORT_AUTO_RESOLVED]: reportId={}, moderatorId={}, targetId={}, resultingSanctionId={}",
+                    linkedReport.getId(), moderatorUserId, target.id(), sanction.getId());
         }
 
         // Dispara mensagem oficial unilateral (SYSTEM) para o jogador
@@ -238,8 +256,8 @@ public class ModerationService implements ModerationEnforcementPort {
             sessionRevoker.revokeAllSessionsForUser(target.id());
         }
 
-        log.info("Moderation audit [SANCTION_ISSUED]: sanctionId={}, moderatorId={}, targetId={}, type={}, expiresAt={}, reportId={}",
-                sanction.getId(), moderatorUserId, target.id(), type, expiresAt, reportId);
+        log.info("Moderation audit [SANCTION_ISSUED]: sanctionId={}, moderatorId={}, targetId={}, type={}, durationMinutes={}, expiresAt={}, reportId={}, reason=\"{}\"",
+                sanction.getId(), moderatorUserId, target.id(), type, durationMinutes, expiresAt, reportId, sanitizeForLog(reason));
 
         return toSanctionView(sanction);
     }
@@ -250,6 +268,8 @@ public class ModerationService implements ModerationEnforcementPort {
                 .orElseThrow(() -> new ModerationDomainException(ErrorCode.MODERATION_SANCTION_NOT_FOUND));
 
         if (sanction.getStatus() != SanctionStatus.ACTIVE) {
+            log.warn("Moderation audit [SANCTION_REVOKE_REJECTED]: sanctionId={}, moderatorId={}, currentStatus={}, reason=SANCTION_NOT_ACTIVE",
+                    sanctionId, moderatorUserId, sanction.getStatus());
             throw new ModerationDomainException(ErrorCode.MODERATION_SANCTION_NOT_ACTIVE);
         }
 
@@ -274,10 +294,8 @@ public class ModerationService implements ModerationEnforcementPort {
                 saved.getId()
         ));
 
-        // No metodo revokeSanction, sanitize o motivo antes de gravar no log estruturado:
-        String safeLogReason = revokeReason.replace('\n', ' ').replace('\r', ' ');
-        log.info("Moderation audit [SANCTION_REVOKED]: sanctionId={}, moderatorId={}, targetId={}, reason={}",
-                saved.getId(), moderatorUserId, saved.getTargetUserId(), safeLogReason);
+        log.info("Moderation audit [SANCTION_REVOKED]: sanctionId={}, moderatorId={}, targetId={}, type={}, reason=\"{}\"",
+                saved.getId(), moderatorUserId, saved.getTargetUserId(), saved.getType(), sanitizeForLog(revokeReason));
 
         return toSanctionView(saved);
     }
@@ -333,12 +351,18 @@ public class ModerationService implements ModerationEnforcementPort {
         }
 
         ModerationSanction sanction = sanctionRepository.findById(sanctionId)
-                .orElseThrow(() -> new ModerationDomainException(
-                        ErrorCode.MESSAGE_THREAD_ACCESS_DENIED,
-                        "Sanction not found."
-                ));
+                .orElseThrow(() -> {
+                    log.warn("Moderation audit [APPEAL_ATTACH_DENIED]: playerUserId={}, sanctionId={}, reason=SANCTION_NOT_FOUND",
+                            playerUserId, sanctionId);
+                    return new ModerationDomainException(
+                            ErrorCode.MESSAGE_THREAD_ACCESS_DENIED,
+                            "Sanction not found."
+                    );
+                });
 
         if (!sanction.getTargetUserId().equals(playerUserId)) {
+            log.warn("Moderation audit [APPEAL_ATTACH_DENIED]: playerUserId={}, sanctionId={}, ownerId={}, reason=NOT_SANCTION_OWNER",
+                    playerUserId, sanctionId, sanction.getTargetUserId());
             throw new ModerationDomainException(
                     ErrorCode.MESSAGE_THREAD_ACCESS_DENIED,
                     "Sanction does not belong to the authenticated player."
@@ -346,13 +370,14 @@ public class ModerationService implements ModerationEnforcementPort {
         }
 
         if (sanction.getAppealThreadId() != null && !sanction.getAppealThreadId().equals(appealThreadId)) {
+            log.warn("Moderation audit [APPEAL_ATTACH_DENIED]: playerUserId={}, sanctionId={}, existingThreadId={}, reason=APPEAL_ALREADY_ATTACHED",
+                    playerUserId, sanctionId, sanction.getAppealThreadId());
             throw new ModerationDomainException(
                     ErrorCode.MESSAGE_THREAD_ACCESS_DENIED,
                     "An appeal thread is already attached to this sanction."
             );
         }
 
-        // No metodo validateAndAttachAppeal, adicione o log de auditoria ao final:
         sanction.setAppealThreadId(appealThreadId);
         sanctionRepository.save(sanction);
 
@@ -431,6 +456,10 @@ public class ModerationService implements ModerationEnforcementPort {
             throw new IllegalArgumentException("Text exceeds maximum length of " + maxLen + " characters.");
         }
         return trimmed;
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
     }
 
     private ReportView toReportView(ModerationReport report) {

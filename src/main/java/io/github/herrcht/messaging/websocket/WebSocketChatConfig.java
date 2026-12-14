@@ -31,17 +31,17 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 import org.springframework.web.socket.server.HandshakeInterceptor;
 import org.springframework.web.socket.server.support.DefaultHandshakeHandler;
 
+import java.net.InetSocketAddress;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @EnableWebSocketMessageBroker
 @RequiredArgsConstructor
 public class WebSocketChatConfig implements WebSocketMessageBrokerConfigurer {
-
     private static final String TOPIC_PREFIX = "/topic/chat.";
     private static final String APP_PREFIX = "/app/chat.";
     private static final String AUTH_HEADER = "X-Auth-Token";
@@ -116,18 +116,39 @@ public class WebSocketChatConfig implements WebSocketMessageBrokerConfigurer {
                     return message;
                 }
 
+                if (command == StompCommand.DISCONNECT) {
+                    UUID userId = resolveUserIdSafely(auth);
+                    log.info("Chat audit [WS_DISCONNECTED]: userId={}, sessionId={}", userId, accessor.getSessionId());
+                    return message;
+                }
+
                 if (command == StompCommand.SUBSCRIBE || command == StompCommand.SEND) {
-                    principalResolver.requireUserId(auth);
+                    UUID userId;
+                    try {
+                        userId = principalResolver.requireUserId(auth);
+                    } catch (MessagingDomainException ex) {
+                        log.warn("Chat audit [WS_COMMAND_UNAUTHENTICATED]: command={}, sessionId={}, destination={}",
+                                command.name(), accessor.getSessionId(), sanitizeForLog(accessor.getDestination()));
+                        throw ex;
+                    }
                     String destination = accessor.getDestination();
                     String channelCode = extractChannelCode(destination);
                     if (channelCode != null) {
                         boolean isStaff = principalResolver.hasAuthority(auth, "CHAT_STAFF_ACCESS");
-                        chatChannelService.validateChannelAccess(channelCode, isStaff);
+                        chatChannelService.validateChannelAccess(userId, channelCode, isStaff);
                     }
                 }
                 return message;
             }
         });
+    }
+
+    private UUID resolveUserIdSafely(Authentication auth) {
+        try {
+            return principalResolver.requireUserId(auth);
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private String[] resolveAllowedOrigins() {
@@ -171,6 +192,23 @@ public class WebSocketChatConfig implements WebSocketMessageBrokerConfigurer {
             return destination.substring(APP_PREFIX.length());
         }
         return null;
+    }
+
+    private static String resolveRemoteAddr(ServerHttpRequest request) {
+        if (request instanceof ServletServerHttpRequest servletRequest) {
+            return servletRequest.getServletRequest().getRemoteAddr();
+        }
+        InetSocketAddress remoteAddress = request.getRemoteAddress();
+        if (remoteAddress == null) {
+            return "unknown";
+        }
+        return remoteAddress.getAddress() != null
+                ? remoteAddress.getAddress().getHostAddress()
+                : remoteAddress.getHostString();
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
     }
 
     /**
@@ -222,6 +260,8 @@ public class WebSocketChatConfig implements WebSocketMessageBrokerConfigurer {
             Authentication resolved = resolveAuthenticationFromToken(token);
             if (resolved != null) {
                 attributes.put(WS_AUTH_ATTR, resolved);
+            } else if (token != null) {
+                log.warn("Chat audit [WS_HANDSHAKE_INVALID_TOKEN]: remoteAddr={}", resolveRemoteAddr(request));
             }
             return true;
         }

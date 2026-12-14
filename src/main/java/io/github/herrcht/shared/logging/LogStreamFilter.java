@@ -19,35 +19,60 @@ public class LogStreamFilter extends Filter<ILoggingEvent> {
         String msg = event.getFormattedMessage();
 
         if ("audit".equalsIgnoreCase(stream)) {
-            boolean isAudit = msg != null && (
-                    msg.startsWith("Security event")
-                            || msg.startsWith("Security audit")
-                            || msg.startsWith("Moderation audit")
-                            || msg.startsWith("Messaging audit")
-            );
-            return isAudit ? FilterReply.ACCEPT : FilterReply.DENY;
+            return isAuditMessage(msg) ? FilterReply.ACCEPT : FilterReply.DENY;
         }
 
         if ("chat".equalsIgnoreCase(stream)) {
-            boolean isChat = msg != null && msg.startsWith("Chat audit");
-            return isChat ? FilterReply.ACCEPT : FilterReply.DENY;
+            return isChatMessage(msg) ? FilterReply.ACCEPT : FilterReply.DENY;
         }
 
         if ("economy".equalsIgnoreCase(stream)) {
-            boolean isEconomy = msg != null && msg.startsWith("Economy audit");
-            return isEconomy ? FilterReply.ACCEPT : FilterReply.DENY;
+            return isEconomyMessage(msg) ? FilterReply.ACCEPT : FilterReply.DENY;
         }
 
         if ("shell".equalsIgnoreCase(stream)) {
-            boolean isShell = msg != null && msg.startsWith("Shell audit");
-            return isShell ? FilterReply.ACCEPT : FilterReply.DENY;
+            return isShellMessage(msg) ? FilterReply.ACCEPT : FilterReply.DENY;
         }
 
         if ("iam".equalsIgnoreCase(stream)) {
-            boolean isIam = msg != null && msg.startsWith("Iam audit");
-            return isIam ? FilterReply.ACCEPT : FilterReply.DENY;
+            return isIamMessage(msg) ? FilterReply.ACCEPT : FilterReply.DENY;
+        }
+
+        if ("application".equalsIgnoreCase(stream)) {
+            boolean isSpecialized = isAuditMessage(msg)
+                    || isChatMessage(msg)
+                    || isEconomyMessage(msg)
+                    || isShellMessage(msg)
+                    || isIamMessage(msg);
+            return isSpecialized ? FilterReply.DENY : FilterReply.ACCEPT;
         }
 
         return FilterReply.NEUTRAL;
+    }
+
+    private static boolean isAuditMessage(String msg) {
+        return msg != null && (
+                msg.startsWith("Security event")
+                        || msg.startsWith("Security audit")
+                        || msg.startsWith("Security warning")
+                        || msg.startsWith("Moderation audit")
+                        || msg.startsWith("Messaging audit")
+        );
+    }
+
+    private static boolean isChatMessage(String msg) {
+        return msg != null && msg.startsWith("Chat audit");
+    }
+
+    private static boolean isEconomyMessage(String msg) {
+        return msg != null && msg.startsWith("Economy audit");
+    }
+
+    private static boolean isShellMessage(String msg) {
+        return msg != null && msg.startsWith("Shell audit");
+    }
+
+    private static boolean isIamMessage(String msg) {
+        return msg != null && msg.startsWith("Iam audit");
     }
 }

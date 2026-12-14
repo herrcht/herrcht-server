@@ -63,10 +63,11 @@ public class PlanetEventWorker {
             } catch (IllegalStateException ex) {
                 event.setStatus(EventStatus.CANCELLED);
                 eventRepository.save(event);
-                log.error("Scheduled event cancelled due to invalid state/payload: eventId={}, targetId={}, eventType={}",
+                log.error("Economy audit [SCHEDULED_EVENT_CANCELLED]: eventId={}, targetId={}, eventType={}, reason=INVALID_STATE_OR_PAYLOAD",
                         event.getId(), event.getTargetId(), event.getEventType(), ex);
             } catch (Exception ex) {
-                log.error("Failed to process scheduled event {}: {}", event.getId(), ex.getMessage(), ex);
+                log.error("Economy audit [SCHEDULED_EVENT_FAILED]: eventId={}, targetId={}, eventType={}, error={}",
+                        event.getId(), event.getTargetId(), event.getEventType(), ex.getMessage(), ex);
             }
         }
     }
