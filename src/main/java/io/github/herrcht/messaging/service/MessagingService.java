@@ -1,8 +1,5 @@
 package io.github.herrcht.messaging.service;
 
-import io.github.herrcht.shared.integration.SystemNotificationPort;
-import io.github.herrcht.shared.integration.SystemNotificationRequestedEvent;
-import io.github.herrcht.shared.integration.UserIdentityLookup;
 import io.github.herrcht.messaging.domain.*;
 import io.github.herrcht.messaging.exception.MessagingDomainException;
 import io.github.herrcht.messaging.repository.MessageRepository;
@@ -11,6 +8,9 @@ import io.github.herrcht.messaging.repository.MessageThreadRepository;
 import io.github.herrcht.moderation.ModerationEnforcementPort;
 import io.github.herrcht.shared.config.ServerProperties;
 import io.github.herrcht.shared.exception.ErrorCode;
+import io.github.herrcht.shared.integration.SystemNotificationPort;
+import io.github.herrcht.shared.integration.SystemNotificationRequestedEvent;
+import io.github.herrcht.shared.integration.UserIdentityLookup;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -531,6 +531,8 @@ public class MessagingService implements SystemNotificationPort {
 
         participant.setArchived(archived);
         participantRepository.save(participant);
+        log.info("Messaging audit [THREAD_ARCHIVE_UPDATED]: threadId={}, userId={}, archived={}",
+                threadId, userId, archived);
     }
 
     @Transactional

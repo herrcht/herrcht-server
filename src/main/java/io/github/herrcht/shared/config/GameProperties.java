@@ -1,17 +1,14 @@
 package io.github.herrcht.shared.config;
 
 import jakarta.annotation.PostConstruct;
-import java.math.BigDecimal;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
+
+import java.math.BigDecimal;
+import java.util.*;
 
 @Slf4j
 @Configuration
@@ -47,7 +44,7 @@ public class GameProperties {
         public static final BigDecimal MIN_POPULATION = new BigDecimal("50");
         public static final BigDecimal MAX_POPULATION = new BigDecimal("5000");
 
-        private BigDecimal credits = new BigDecimal("500");
+        private BigDecimal credits = new BigDecimal("5000");
         private BigDecimal food = new BigDecimal("300");
         private BigDecimal water = new BigDecimal("300");
         private BigDecimal constructionMaterials = new BigDecimal("400");
@@ -65,7 +62,7 @@ public class GameProperties {
         );
 
         public void sanitize() {
-            this.credits = clamp(credits, MIN_CREDITS, MAX_CREDITS, new BigDecimal("500"));
+            this.credits = clamp(credits, MIN_CREDITS, MAX_CREDITS, new BigDecimal("5000"));
             this.food = clamp(food, MIN_RESOURCE, MAX_RESOURCE, new BigDecimal("300"));
             this.water = clamp(water, MIN_RESOURCE, MAX_RESOURCE, new BigDecimal("300"));
             this.constructionMaterials = clamp(constructionMaterials, MIN_RESOURCE, MAX_RESOURCE, new BigDecimal("400"));
@@ -132,7 +129,7 @@ public class GameProperties {
                     bd(100), 30, 1.50, 1.40,
                     0, 5,
                     Map.of(), Map.of(),
-                    bd(1000), BigDecimal.ZERO, bd(50), bd("0.15")
+                    bd(1000), BigDecimal.ZERO, bd(50), bd("1.50")
             ));
             map.put("HOUSING", BuildingConfig.of(
                     Map.of("CONSTRUCTION_MATERIALS", bd(60), "MINERALS", bd(10)),
@@ -188,14 +185,14 @@ public class GameProperties {
                     bd(120), 35, 1.48, 1.35,
                     0, 6,
                     Map.of(), Map.of("FOOD", bd(8), "WATER", bd(8)),
-                    BigDecimal.ZERO, BigDecimal.ZERO, bd(120), bd("0.25")
+                    BigDecimal.ZERO, BigDecimal.ZERO, bd(120), bd("2.50")
             ));
             map.put("INDUSTRY", BuildingConfig.of(
                     Map.of("CONSTRUCTION_MATERIALS", bd(140), "MINERALS", bd(60)),
                     bd(150), 45, 1.50, 1.38,
                     0, 14,
                     Map.of(), Map.of("MINERALS", bd(15)),
-                    BigDecimal.ZERO, BigDecimal.ZERO, bd(200), bd("0.45")
+                    BigDecimal.ZERO, BigDecimal.ZERO, bd(200), bd("4.50")
             ));
             return map;
         }

@@ -6,8 +6,6 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
-import java.util.List;
-
 @Configuration
 @ConfigurationProperties(prefix = "herrcht.server")
 @Getter
@@ -58,13 +56,7 @@ public class ServerProperties {
         private boolean enabled = true;
         private String store = "memory"; // memory, jdbc ou redis
         private int requestsPerMinute = 60;
-        private List<String> trustedProxies = List.of(
-                "127.0.0.1/32",
-                "::1/128",
-                "10.0.0.0/8",
-                "172.16.0.0/12",
-                "192.168.0.0/16"
-        );
+        private boolean warnOnPrivateIp = false;
     }
 
     @Getter

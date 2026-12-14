@@ -2,10 +2,12 @@ package io.github.herrcht.shared.security;
 
 import io.github.herrcht.shared.config.CorsProperties;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -15,14 +17,13 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
-import org.springframework.security.core.context.SecurityContextHolder;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -74,7 +75,8 @@ public class SecurityConfig {
                 )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
-                            log.warn("Security audit [AUTHENTICATION_REQUIRED]: method={}, path={}, remoteAddr={}", request.getMethod(), request.getRequestURI(), request.getRemoteAddr());
+                            log.warn("Security audit [AUTHENTICATION_REQUIRED]: method={}, path={}, remoteAddr={}",
+                                    request.getMethod(), request.getRequestURI(), request.getRemoteAddr());
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             response.setContentType("application/problem+json");
                             response.getWriter().write("""
@@ -90,7 +92,9 @@ public class SecurityConfig {
                         })
                         .accessDeniedHandler((request, response, accessDeniedException) -> {
                             var authentication = SecurityContextHolder.getContext().getAuthentication();
-                            String actor = (authentication != null && authentication.isAuthenticated())
+                            String actor = (authentication != null
+                                    && authentication.isAuthenticated()
+                                    && !(authentication instanceof AnonymousAuthenticationToken))
                                     ? authentication.getName()
                                     : "anonymous";
                             log.warn("Security audit [ACCESS_DENIED]: actor={}, method={}, path={}, remoteAddr={}",

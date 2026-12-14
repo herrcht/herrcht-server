@@ -24,14 +24,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
-import java.util.EnumSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 @Slf4j
 @Component
@@ -59,19 +52,19 @@ public class AdminCommandExecutor {
             };
 
             if (result.success()) {
-                log.info("Security audit [ADMIN_SHELL_COMMAND]: resource={}, action={}, args={}, options={}",
+                log.info("Shell audit [ADMIN_SHELL_COMMAND]: resource={}, action={}, args={}, options={}",
                         resource, action, sanitizedArgs, sanitizedOptions);
             } else {
-                log.warn("Security audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, reason={}",
+                log.warn("Shell audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, reason={}",
                         resource, action, sanitizedArgs, sanitizedOptions, result.message());
             }
             return result;
         } catch (DomainException ex) {
-            log.warn("Security audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, code={}",
+            log.warn("Shell audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, code={}",
                     resource, action, sanitizedArgs, sanitizedOptions, ex.getErrorCode().name());
             return AdminCommandResult.error("[" + ex.getErrorCode().name() + "] " + ex.getMessage());
         } catch (IllegalArgumentException ex) {
-            log.warn("Security audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, reason=VALIDATION_ERROR",
+            log.warn("Shell audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, reason=VALIDATION_ERROR",
                     resource, action, sanitizedArgs, sanitizedOptions);
             return AdminCommandResult.error("Validation error: " + ex.getMessage());
         }

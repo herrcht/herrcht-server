@@ -1,6 +1,5 @@
 package io.github.herrcht.moderation.service;
 
-import io.github.herrcht.shared.integration.UserIdentityLookup;
 import io.github.herrcht.moderation.AccountSessionRevoker;
 import io.github.herrcht.moderation.ModerationEnforcementPort;
 import io.github.herrcht.moderation.domain.*;
@@ -8,6 +7,7 @@ import io.github.herrcht.moderation.exception.ModerationDomainException;
 import io.github.herrcht.moderation.repository.ModerationReportRepository;
 import io.github.herrcht.moderation.repository.ModerationSanctionRepository;
 import io.github.herrcht.shared.exception.ErrorCode;
+import io.github.herrcht.shared.integration.UserIdentityLookup;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -199,6 +199,13 @@ public class ModerationService implements ModerationEnforcementPort {
             throw new ModerationDomainException(ErrorCode.SELF_SANCTION_FORBIDDEN);
         }
 
+        // No metodo issueSanction, substitua o bloco if (reportId != null) por:
+        ModerationReport linkedReport = null;
+        if (reportId != null) {
+            linkedReport = reportRepository.findById(reportId)
+                    .orElseThrow(() -> new ModerationDomainException(ErrorCode.MODERATION_REPORT_NOT_FOUND));
+        }
+
         Instant now = Instant.now();
         Instant expiresAt = resolveExpiration(type, durationMinutes, now);
 
@@ -215,16 +222,12 @@ public class ModerationService implements ModerationEnforcementPort {
         ));
 
         // Se vinculada a uma denúncia aberta, conclui a denúncia automaticamente
-        if (reportId != null) {
-            reportRepository.findById(reportId).ifPresent(report -> {
-                if (!report.isClosed()) {
-                    report.setStatus(ReportStatus.RESOLVED);
-                    report.setReviewedByUserId(moderatorUserId);
-                    report.setResultingSanctionId(sanction.getId());
-                    report.setResolvedAt(now);
-                    reportRepository.save(report);
-                }
-            });
+        if (linkedReport != null && !linkedReport.isClosed()) {
+            linkedReport.setStatus(ReportStatus.RESOLVED);
+            linkedReport.setReviewedByUserId(moderatorUserId);
+            linkedReport.setResultingSanctionId(sanction.getId());
+            linkedReport.setResolvedAt(now);
+            reportRepository.save(linkedReport);
         }
 
         // Dispara mensagem oficial unilateral (SYSTEM) para o jogador
@@ -271,8 +274,10 @@ public class ModerationService implements ModerationEnforcementPort {
                 saved.getId()
         ));
 
+        // No metodo revokeSanction, sanitize o motivo antes de gravar no log estruturado:
+        String safeLogReason = revokeReason.replace('\n', ' ').replace('\r', ' ');
         log.info("Moderation audit [SANCTION_REVOKED]: sanctionId={}, moderatorId={}, targetId={}, reason={}",
-                saved.getId(), moderatorUserId, saved.getTargetUserId(), revokeReason);
+                saved.getId(), moderatorUserId, saved.getTargetUserId(), safeLogReason);
 
         return toSanctionView(saved);
     }
@@ -347,8 +352,12 @@ public class ModerationService implements ModerationEnforcementPort {
             );
         }
 
+        // No metodo validateAndAttachAppeal, adicione o log de auditoria ao final:
         sanction.setAppealThreadId(appealThreadId);
         sanctionRepository.save(sanction);
+
+        log.info("Moderation audit [APPEAL_ATTACHED]: sanctionId={}, playerUserId={}, appealThreadId={}",
+                sanctionId, playerUserId, appealThreadId);
     }
 
     // =========================================================================

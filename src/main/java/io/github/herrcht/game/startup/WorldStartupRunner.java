@@ -76,7 +76,8 @@ public class WorldStartupRunner implements ApplicationRunner {
             registerReadinessAfterCommit();
 
             if (allPlanets.isEmpty()) {
-                log.info("Startup world sync completed: no existing colonies to process.");
+                log.info("Startup world sync completed: no existing colonies to process (acceleration={}x).",
+                        check.currentAcceleration());
             } else if (check.changed()) {
                 log.info(
                         "Startup massive recalculation completed across {} colonies ({}x -> {}x).",
@@ -85,7 +86,8 @@ public class WorldStartupRunner implements ApplicationRunner {
                         check.currentAcceleration()
                 );
             } else {
-                log.info("Startup pending events catch-up completed across {} colonies.", processedColonies);
+                log.info("Startup pending events catch-up completed across {} colonies (acceleration={}x).",
+                        processedColonies, check.currentAcceleration());
             }
         } catch (RuntimeException ex) {
             log.error("Critical error during startup world synchronization; keeping server in STARTING (unavailable) state.", ex);

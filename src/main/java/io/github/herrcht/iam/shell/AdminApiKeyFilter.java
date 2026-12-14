@@ -41,7 +41,7 @@ public class AdminApiKeyFilter extends OncePerRequestFilter implements AdminShel
 
         // 1. Bloqueia acesso a /internal/admin pela porta pública (8080)
         if (!isAdminPort && isAdminPath) {
-            log.warn("Security audit [ADMIN_PUBLIC_PORT_PROBE]: method={}, path={}, remoteAddr={}",
+            log.warn("Shell audit [ADMIN_PUBLIC_PORT_PROBE]: method={}, path={}, remoteAddr={}",
                     request.getMethod(), uri, request.getRemoteAddr());
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
@@ -56,7 +56,7 @@ public class AdminApiKeyFilter extends OncePerRequestFilter implements AdminShel
 
             String providedKey = request.getHeader(ADMIN_KEY_HEADER);
             if (!tokenManager.isValidToken(providedKey)) {
-                log.warn("Security audit [ADMIN_API_UNAUTHORIZED]: method={}, path={}, remoteAddr={}",
+                log.warn("Shell audit [ADMIN_API_UNAUTHORIZED]: method={}, path={}, remoteAddr={}",
                         request.getMethod(), uri, request.getRemoteAddr());
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType("application/problem+json");

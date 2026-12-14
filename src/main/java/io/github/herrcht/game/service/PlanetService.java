@@ -280,7 +280,7 @@ public class PlanetService {
             try {
                 starterSet.add(BuildingType.valueOf(name));
             } catch (IllegalArgumentException ignored) {
-                // Ignora nomes inválidos configurados no YAML
+                log.warn("Configuration warning [INVALID_STARTER_BUILDING]: buildingName={}", name);
             }
         }
         starterSet.add(BuildingType.ADMINISTRATIVE_CENTER);

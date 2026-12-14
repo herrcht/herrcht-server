@@ -62,6 +62,13 @@ public class ChatChannelService {
             throw new IllegalArgumentException("Chat message exceeds maximum length of " + maxLen + " characters.");
         }
 
+        moderationEnforcementPort.findActiveChatMute(senderUserId).ifPresent(mute -> {
+            log.warn("Chat audit [MESSAGE_BLOCKED_MUTED]: channel={}, userId={}, restrictionType={}",
+                    channel.name(), senderUserId, mute.type());
+            throw new MessagingDomainException(ErrorCode.USER_MUTED,
+                    "You are currently muted (" + mute.type() + "). Reason: " + mute.reason());
+        });
+
         EphemeralChatMessage payload = new EphemeralChatMessage(
                 UUID.randomUUID(),
                 channel,
@@ -72,14 +79,10 @@ public class ChatChannelService {
                 Instant.now()
         );
 
-        moderationEnforcementPort.findActiveChatMute(senderUserId).ifPresent(mute -> {
-            throw new MessagingDomainException(ErrorCode.USER_MUTED,
-                    "You are currently muted (" + mute.type() + "). Reason: " + mute.reason());
-        });
-
         if (serverProperties.getMessaging().getChat().isLogMessages()) {
+            String singleLineMessage = sanitized.replace('\n', ' ').replace('\r', ' ');
             log.info("Chat audit [{}]: userId={}, nickname={}, message={}",
-                    channel.name(), senderUserId, senderNickname, sanitized);
+                    channel.name(), senderUserId, senderNickname, singleLineMessage);
         }
 
         return payload;

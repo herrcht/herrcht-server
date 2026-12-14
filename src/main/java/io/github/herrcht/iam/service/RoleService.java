@@ -68,7 +68,7 @@ public class RoleService {
                 .build();
 
         Role saved = roleRepository.save(role);
-        log.info("Security audit [ROLE_CREATED]: actor={}, roleId={}, code={}, permissions={}",
+        log.info("Iam audit [ROLE_CREATED]: actor={}, roleId={}, code={}, permissions={}",
                 SecurityActorResolver.currentActor(), saved.getId(), saved.getCode(), saved.getPermissions());
         return saved;
     }
@@ -77,7 +77,7 @@ public class RoleService {
     public Role updateRole(UUID roleId, String name, String description, int priority, Set<Permission> permissions) {
         Role role = getRoleById(roleId);
         if (role.isSystem()) {
-            log.warn("Security audit [SYSTEM_ROLE_UPDATE_BLOCKED]: actor={}, roleId={}, code={}",
+            log.warn("Iam audit [SYSTEM_ROLE_UPDATE_BLOCKED]: actor={}, roleId={}, code={}",
                     SecurityActorResolver.currentActor(), role.getId(), role.getCode());
             throw new SystemRoleModificationForbiddenException();
         }
@@ -91,7 +91,7 @@ public class RoleService {
         role.getPermissions().addAll(sanitizedPermissions);
 
         Role saved = roleRepository.save(role);
-        log.info("Security audit [ROLE_UPDATED]: actor={}, roleId={}, code={}, permissions={}",
+        log.info("Iam audit [ROLE_UPDATED]: actor={}, roleId={}, code={}, permissions={}",
                 SecurityActorResolver.currentActor(), saved.getId(), saved.getCode(), saved.getPermissions());
         return saved;
     }
@@ -100,7 +100,7 @@ public class RoleService {
     public void deleteRole(UUID roleId) {
         Role role = getRoleById(roleId);
         if (role.isSystem()) {
-            log.warn("Security audit [SYSTEM_ROLE_DELETE_BLOCKED]: actor={}, roleId={}, code={}",
+            log.warn("Iam audit [SYSTEM_ROLE_DELETE_BLOCKED]: actor={}, roleId={}, code={}",
                     SecurityActorResolver.currentActor(), role.getId(), role.getCode());
             throw new SystemRoleModificationForbiddenException();
         }
@@ -108,7 +108,7 @@ public class RoleService {
             throw new RoleInUseException();
         }
         roleRepository.delete(role);
-        log.info("Security audit [ROLE_DELETED]: actor={}, roleId={}, code={}",
+        log.info("Iam audit [ROLE_DELETED]: actor={}, roleId={}, code={}",
                 SecurityActorResolver.currentActor(), roleId, role.getCode());
     }
 

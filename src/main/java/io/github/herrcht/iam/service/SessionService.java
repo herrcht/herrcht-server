@@ -6,6 +6,7 @@ import io.github.herrcht.iam.exception.UserNotFoundException;
 import io.github.herrcht.iam.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
@@ -22,7 +23,7 @@ import java.util.UUID;
 @Slf4j
 public class SessionService {
 
-    private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
+    private final ObjectProvider<FindByIndexNameSessionRepository<? extends Session>> sessionRepositoryProvider;
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
@@ -38,26 +39,36 @@ public class SessionService {
     }
 
     public void revokeOwnSession(String userEmail, String targetSessionId) {
-        Map<String, ? extends Session> sessions = sessionRepository.findByPrincipalName(userEmail.trim().toLowerCase());
+        FindByIndexNameSessionRepository<? extends Session> repo = sessionRepositoryProvider.getIfAvailable();
+        if (repo == null) {
+            log.warn("Iam audit [SESSION_STORE_UNAVAILABLE]: operation=revokeOwnSession");
+            throw new SessionNotFoundException();
+        }
+        Map<String, ? extends Session> sessions = repo.findByPrincipalName(userEmail.trim().toLowerCase());
         if (!sessions.containsKey(targetSessionId)) {
-            log.warn("Security audit [SESSION_REVOKE_REJECTED]: principal={}, reason=SESSION_NOT_FOUND",
+            log.warn("Iam audit [SESSION_REVOKE_REJECTED]: principal={}, reason=SESSION_NOT_FOUND",
                     principalReference(userEmail));
             throw new SessionNotFoundException();
         }
-        sessionRepository.deleteById(targetSessionId);
-        log.info("Security audit [SESSION_REVOKED]: principal={}, scope=single", principalReference(userEmail));
+        repo.deleteById(targetSessionId);
+        log.info("Iam audit [SESSION_REVOKED]: principal={}, scope=single", principalReference(userEmail));
     }
 
     public int revokeAllOtherOwnSessions(String userEmail, String currentSessionId) {
-        Map<String, ? extends Session> sessions = sessionRepository.findByPrincipalName(userEmail.trim().toLowerCase());
+        FindByIndexNameSessionRepository<? extends Session> repo = sessionRepositoryProvider.getIfAvailable();
+        if (repo == null) {
+            log.warn("Iam audit [SESSION_STORE_UNAVAILABLE]: operation=revokeAllOtherOwnSessions");
+            return 0;
+        }
+        Map<String, ? extends Session> sessions = repo.findByPrincipalName(userEmail.trim().toLowerCase());
         int revoked = 0;
         for (String sessionId : sessions.keySet()) {
             if (!sessionId.equals(currentSessionId)) {
-                sessionRepository.deleteById(sessionId);
+                repo.deleteById(sessionId);
                 revoked++;
             }
         }
-        log.info("Security audit [SESSIONS_REVOKED]: principal={}, scope=other, count={}",
+        log.info("Iam audit [SESSIONS_REVOKED]: principal={}, scope=other, count={}",
                 principalReference(userEmail), revoked);
         return revoked;
     }
@@ -70,13 +81,18 @@ public class SessionService {
     }
 
     public int revokeAllByPrincipalEmail(String email) {
-        Map<String, ? extends Session> sessions = sessionRepository.findByPrincipalName(email.trim().toLowerCase());
+        FindByIndexNameSessionRepository<? extends Session> repo = sessionRepositoryProvider.getIfAvailable();
+        if (repo == null) {
+            log.warn("Iam audit [SESSION_STORE_UNAVAILABLE]: operation=revokeAllByPrincipalEmail");
+            return 0;
+        }
+        Map<String, ? extends Session> sessions = repo.findByPrincipalName(email.trim().toLowerCase());
         int count = sessions.size();
         for (String sessionId : sessions.keySet()) {
-            sessionRepository.deleteById(sessionId);
+            repo.deleteById(sessionId);
         }
         if (count > 0) {
-            log.info("Security audit [SESSIONS_REVOKED]: principal={}, scope=all, count={}",
+            log.info("Iam audit [SESSIONS_REVOKED]: principal={}, scope=all, count={}",
                     principalReference(email), count);
         }
         return count;
@@ -87,7 +103,11 @@ public class SessionService {
     }
 
     private List<SessionSummary> listByPrincipalEmail(String email, String currentSessionId) {
-        Map<String, ? extends Session> sessions = sessionRepository.findByPrincipalName(email.trim().toLowerCase());
+        FindByIndexNameSessionRepository<? extends Session> repo = sessionRepositoryProvider.getIfAvailable();
+        if (repo == null) {
+            return List.of();
+        }
+        Map<String, ? extends Session> sessions = repo.findByPrincipalName(email.trim().toLowerCase());
         return sessions.values().stream()
                 .filter(session -> !session.isExpired())
                 .map(session -> new SessionSummary(

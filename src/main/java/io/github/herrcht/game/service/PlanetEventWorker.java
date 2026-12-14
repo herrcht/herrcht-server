@@ -53,9 +53,18 @@ public class PlanetEventWorker {
                 }
                 Civilization civ = civilizationRepository.findById(planet.getCivilizationUserId()).orElse(null);
                 if (civ == null) {
+                    event.setStatus(EventStatus.CANCELLED);
+                    eventRepository.save(event);
+                    log.error("Economy audit [SCHEDULED_EVENT_CANCELLED]: eventId={}, planetId={}, civilizationUserId={}, eventType={}, reason=CIVILIZATION_NOT_FOUND",
+                            event.getId(), planet.getId(), planet.getCivilizationUserId(), event.getEventType());
                     continue;
                 }
                 planetService.processSingleEvent(civ, planet, event);
+            } catch (IllegalStateException ex) {
+                event.setStatus(EventStatus.CANCELLED);
+                eventRepository.save(event);
+                log.error("Scheduled event cancelled due to invalid state/payload: eventId={}, targetId={}, eventType={}",
+                        event.getId(), event.getTargetId(), event.getEventType(), ex);
             } catch (Exception ex) {
                 log.error("Failed to process scheduled event {}: {}", event.getId(), ex.getMessage(), ex);
             }

@@ -1,6 +1,5 @@
 package io.github.herrcht.moderation.web;
 
-import io.github.herrcht.iam.AuthenticatedUser;
 import io.github.herrcht.moderation.domain.ReportStatus;
 import io.github.herrcht.moderation.domain.SanctionStatus;
 import io.github.herrcht.moderation.service.ModerationService;

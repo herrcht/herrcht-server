@@ -17,22 +17,35 @@ public class LogStreamFilter extends Filter<ILoggingEvent> {
         }
 
         String msg = event.getFormattedMessage();
-        String logger = event.getLoggerName();
 
         if ("audit".equalsIgnoreCase(stream)) {
-            boolean isAudit = (msg != null && (
-                    msg.startsWith("Security audit")
-                            || msg.startsWith("Security event")
+            boolean isAudit = msg != null && (
+                    msg.startsWith("Security event")
+                            || msg.startsWith("Security audit")
                             || msg.startsWith("Moderation audit")
                             || msg.startsWith("Messaging audit")
-            )) || (logger != null && logger.contains("AdminShell"));
-
+            );
             return isAudit ? FilterReply.ACCEPT : FilterReply.DENY;
         }
 
         if ("chat".equalsIgnoreCase(stream)) {
             boolean isChat = msg != null && msg.startsWith("Chat audit");
             return isChat ? FilterReply.ACCEPT : FilterReply.DENY;
+        }
+
+        if ("economy".equalsIgnoreCase(stream)) {
+            boolean isEconomy = msg != null && msg.startsWith("Economy audit");
+            return isEconomy ? FilterReply.ACCEPT : FilterReply.DENY;
+        }
+
+        if ("shell".equalsIgnoreCase(stream)) {
+            boolean isShell = msg != null && msg.startsWith("Shell audit");
+            return isShell ? FilterReply.ACCEPT : FilterReply.DENY;
+        }
+
+        if ("iam".equalsIgnoreCase(stream)) {
+            boolean isIam = msg != null && msg.startsWith("Iam audit");
+            return isIam ? FilterReply.ACCEPT : FilterReply.DENY;
         }
 
         return FilterReply.NEUTRAL;

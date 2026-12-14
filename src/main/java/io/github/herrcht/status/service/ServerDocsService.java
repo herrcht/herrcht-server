@@ -11,11 +11,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.*;
 import java.util.List;
 
 @Slf4j
@@ -44,8 +40,8 @@ public class ServerDocsService {
 
             for (String docName : DOC_NAMES) {
                 String defaultFileName = formatLocalizedFileName(docName, DEFAULT_LANG);
-                Path targetFile = docsPath.resolve(defaultFileName);
-                if (Files.notExists(targetFile)) {
+                Path targetFile = docsPath.resolve(defaultFileName).normalize();
+                if (targetFile.startsWith(docsPath) && Files.notExists(targetFile)) {
                     ClassPathResource example = new ClassPathResource("docs-examples/" + docName + ".md");
                     try (InputStream is = example.getInputStream()) {
                         Files.copy(is, targetFile, StandardCopyOption.REPLACE_EXISTING);
@@ -89,16 +85,19 @@ public class ServerDocsService {
     private String readDoc(String docName, String resolvedLanguage) {
         String lang = SupportedLanguage.resolveCode(resolvedLanguage);
         Path docsDir = Paths.get(serverProperties.getDocsDir()).toAbsolutePath().normalize();
-        Path localizedPath = docsDir.resolve(formatLocalizedFileName(docName, lang));
-        Path defaultPath = docsDir.resolve(formatLocalizedFileName(docName, DEFAULT_LANG));
+        Path localizedPath = docsDir.resolve(formatLocalizedFileName(docName, lang)).normalize();
+        Path defaultPath = docsDir.resolve(formatLocalizedFileName(docName, DEFAULT_LANG)).normalize();
 
         try {
             String rawContent;
-            if (Files.exists(localizedPath)) {
+            if (localizedPath.startsWith(docsDir) && Files.exists(localizedPath)) {
                 rawContent = Files.readString(localizedPath, StandardCharsets.UTF_8);
-            } else if (Files.exists(defaultPath)) {
+            } else if (defaultPath.startsWith(docsDir) && Files.exists(defaultPath)) {
+                log.debug("Docs localization fallback: doc={}, requestedLang={}, fallbackFile={}",
+                        docName, lang, defaultPath.getFileName());
                 rawContent = Files.readString(defaultPath, StandardCharsets.UTF_8);
             } else {
+                log.debug("Docs classpath fallback: doc={}, requestedLang={}", docName, lang);
                 ClassPathResource fallback = new ClassPathResource("docs-examples/" + docName + ".md");
                 rawContent = fallback.getContentAsString(StandardCharsets.UTF_8);
             }

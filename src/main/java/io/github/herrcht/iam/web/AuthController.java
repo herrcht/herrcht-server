@@ -15,10 +15,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -32,15 +30,13 @@ public class AuthController {
     private final AuthService authService;
     private final UserService userService;
     private final SessionService sessionService;
-    private final AuthenticationManager authenticationManager;
-    private final SecurityContextRepository securityContextRepository;
 
     @PostMapping("/register")
     public ResponseEntity<AuthUserResponse> register(
             @Valid @RequestBody RegisterRequest request,
             HttpServletRequest httpRequest
     ) {
-        String clientIp = resolveClientIp(httpRequest);
+        String clientIp = httpRequest.getRemoteAddr();
         String normalizedEmail = request.email().trim().toLowerCase();
         try {
             AuthUserResponse response = authService.register(request);
@@ -60,7 +56,7 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
-        String clientIp = resolveClientIp(httpRequest);
+        String clientIp = httpRequest.getRemoteAddr();
         String normalizedEmail = request.email().trim().toLowerCase();
         try {
             AuthUserResponse response = authService.login(request, httpRequest, httpResponse);
@@ -78,12 +74,18 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletRequest request) {
+    public ResponseEntity<Void> logout(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            HttpServletRequest request
+    ) {
         HttpSession session = request.getSession(false);
         if (session != null) {
             session.invalidate();
         }
         SecurityContextHolder.clearContext();
+        if (user != null) {
+            log.info("Security event [LOGOUT]: userId={}, ip={}", user.getId(), request.getRemoteAddr());
+        }
         return ResponseEntity.noContent().build();
     }
 
@@ -147,13 +149,5 @@ public class AuthController {
             @AuthenticationPrincipal AuthenticatedUser user
     ) {
         return ResponseEntity.ok(userService.getNicknameHistory(user.getId()));
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 }

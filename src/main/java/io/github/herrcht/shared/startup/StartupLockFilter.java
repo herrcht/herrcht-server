@@ -56,8 +56,9 @@ public class StartupLockFilter extends OncePerRequestFilter {
                   "title": "Service Unavailable",
                   "status": 503,
                   "code": "SERVER_STARTING",
+                  "instance": "%s",
                   "detail": "Server is currently initializing world state. Please retry shortly."
                 }
-                """);
+                """.formatted(path));
     }
 }
