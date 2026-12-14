@@ -1,6 +1,7 @@
 package io.github.herrcht.iam.shell;
 
 import io.github.herrcht.iam.Permission;
+import io.github.herrcht.iam.SecurityActorResolver;
 import io.github.herrcht.iam.domain.Role;
 import io.github.herrcht.iam.domain.User;
 import io.github.herrcht.iam.exception.RoleNotFoundException;
@@ -24,14 +25,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
-import java.util.EnumSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 @Slf4j
 @Component
@@ -47,6 +41,7 @@ public class AdminCommandExecutor {
     public AdminCommandResult execute(AdminCommandRequest request) {
         String resource = request.resource().toLowerCase(Locale.ROOT);
         String action = request.action().toLowerCase(Locale.ROOT);
+        String actor = SecurityActorResolver.currentActor();
         List<String> sanitizedArgs = sanitizeArgs(resource, action, request.args());
         Map<String, String> sanitizedOptions = sanitizeOptions(request.options());
 
@@ -59,20 +54,20 @@ public class AdminCommandExecutor {
             };
 
             if (result.success()) {
-                log.info("Security audit [ADMIN_SHELL_COMMAND]: resource={}, action={}, args={}, options={}",
-                        resource, action, sanitizedArgs, sanitizedOptions);
+                log.info("Shell audit [ADMIN_SHELL_COMMAND]: actor={}, resource={}, action={}, args={}, options={}",
+                        actor, resource, action, sanitizedArgs, sanitizedOptions);
             } else {
-                log.warn("Security audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, reason={}",
-                        resource, action, sanitizedArgs, sanitizedOptions, result.message());
+                log.warn("Shell audit [ADMIN_SHELL_COMMAND_FAILED]: actor={}, resource={}, action={}, args={}, options={}, reason={}",
+                        actor, resource, action, sanitizedArgs, sanitizedOptions, result.message());
             }
             return result;
         } catch (DomainException ex) {
-            log.warn("Security audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, code={}",
-                    resource, action, sanitizedArgs, sanitizedOptions, ex.getErrorCode().name());
+            log.warn("Shell audit [ADMIN_SHELL_COMMAND_FAILED]: actor={}, resource={}, action={}, args={}, options={}, code={}",
+                    actor, resource, action, sanitizedArgs, sanitizedOptions, ex.getErrorCode().name());
             return AdminCommandResult.error("[" + ex.getErrorCode().name() + "] " + ex.getMessage());
         } catch (IllegalArgumentException ex) {
-            log.warn("Security audit [ADMIN_SHELL_COMMAND_FAILED]: resource={}, action={}, args={}, options={}, reason=VALIDATION_ERROR",
-                    resource, action, sanitizedArgs, sanitizedOptions);
+            log.warn("Shell audit [ADMIN_SHELL_COMMAND_FAILED]: actor={}, resource={}, action={}, args={}, options={}, reason=VALIDATION_ERROR",
+                    actor, resource, action, sanitizedArgs, sanitizedOptions);
             return AdminCommandResult.error("Validation error: " + ex.getMessage());
         }
     }
@@ -93,7 +88,8 @@ public class AdminCommandExecutor {
         }
         Map<String, String> sanitized = new LinkedHashMap<>();
         options.forEach((key, value) -> {
-            if ("password".equalsIgnoreCase(key) || "token".equalsIgnoreCase(key)) {
+            String lowerKey = key.toLowerCase(Locale.ROOT);
+            if (lowerKey.contains("password") || lowerKey.contains("token") || lowerKey.contains("secret")) {
                 sanitized.put(key, "***");
             } else {
                 sanitized.put(key, value);

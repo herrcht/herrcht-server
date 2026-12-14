@@ -3,9 +3,12 @@ spring:
     name: herrcht
   profiles:
     default: local
-    group:
-      dev:
-        - local
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:native}
+  tomcat:
+    remoteip:
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+      internal-proxies: ${HERRCHT_INTERNAL_PROXIES:127\.\d+\.\d+\.\d+|::1|0:0:0:0:0:0:0:1|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+|f[cd][0-9a-fA-F]{2}:.*}
   jpa:
     open-in-view: false
     hibernate:
@@ -16,7 +19,6 @@ spring:
     redis:
       repositories:
         enabled: false
-
 herrcht:
   update-check:
     enabled: ${HERRCHT_UPDATE_CHECK_ENABLED:true}
@@ -35,11 +37,10 @@ herrcht:
       enabled: ${HERRCHT_RATE_LIMIT_ENABLED:true}
       store: ${HERRCHT_RATE_LIMIT_STORE:memory}
       requests-per-minute: ${HERRCHT_RATE_LIMIT_RPM:60}
-      trusted-proxies: ${HERRCHT_TRUSTED_PROXIES:127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
   game:
     acceleration: 1.0 # 0.5, 1.0, 2.0 ou 3.0
     starter:
-      credits: 500
+      credits: 5000
       food: 300
       water: 300
       construction-materials: 400

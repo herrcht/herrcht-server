@@ -1,5 +1,6 @@
 package io.github.herrcht.iam.web;
 
+import io.github.herrcht.iam.AuthenticatedUser;
 import io.github.herrcht.iam.exception.AccountBannedException;
 import io.github.herrcht.iam.exception.InvalidCredentialsException;
 import io.github.herrcht.iam.service.AuthService;
@@ -60,7 +61,6 @@ class AuthControllerTest {
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals(expected, response.getBody());
-        verify(httpRequest).getHeader("X-Forwarded-For");
     }
 
     @Test
@@ -69,7 +69,7 @@ class AuthControllerTest {
         var request = new LoginRequest("IMP@Herrcht.IO", "secret123");
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);
         HttpServletResponse httpResponse = mock(HttpServletResponse.class);
-        when(httpRequest.getHeader("X-Forwarded-For")).thenReturn("203.0.113.10, 10.0.0.1");
+        when(httpRequest.getRemoteAddr()).thenReturn("203.0.113.10");
 
         UUID userId = UUID.randomUUID();
         var expected = new AuthUserResponse(userId, "Imperador", "imp@herrcht.io");
@@ -119,11 +119,15 @@ class AuthControllerTest {
     @Test
     @DisplayName("Should invalidate existing session on logout")
     void shouldInvalidateSessionOnLogout() {
+        AuthenticatedUser user = mock(AuthenticatedUser.class);
+        when(user.getId()).thenReturn(UUID.randomUUID());
+
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);
         HttpSession session = mock(HttpSession.class);
         when(httpRequest.getSession(false)).thenReturn(session);
+        when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
 
-        ResponseEntity<Void> response = authController.logout(httpRequest);
+        ResponseEntity<Void> response = authController.logout(user, httpRequest);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
         verify(session).invalidate();

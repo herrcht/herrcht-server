@@ -3,7 +3,7 @@ package io.github.herrcht.shared.validation;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
-public class NicknameValidator implements ConstraintValidator<ValidNickname, String> {
+public class ValidColonyNameValidator implements ConstraintValidator<ValidColonyName, String> {
 
     @Override
     public boolean isValid(String value, ConstraintValidatorContext context) {
@@ -11,10 +11,10 @@ public class NicknameValidator implements ConstraintValidator<ValidNickname, Str
             return true;
         }
         String trimmed = value.trim();
-        if (trimmed.length() < NamingRules.NICKNAME_MIN_LENGTH
-                || trimmed.length() > NamingRules.NICKNAME_MAX_LENGTH) {
+        if (trimmed.length() < NamingRules.COLONY_NAME_MIN_LENGTH
+                || trimmed.length() > NamingRules.COLONY_NAME_MAX_LENGTH) {
             return false;
         }
-        return NamingRules.NICKNAME_PATTERN.matcher(trimmed).matches();
+        return NamingRules.COLONY_NAME_PATTERN.matcher(trimmed).matches();
     }
 }

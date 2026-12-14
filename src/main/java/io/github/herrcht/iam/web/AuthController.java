@@ -15,12 +15,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 
 @Slf4j
@@ -32,24 +34,22 @@ public class AuthController {
     private final AuthService authService;
     private final UserService userService;
     private final SessionService sessionService;
-    private final AuthenticationManager authenticationManager;
-    private final SecurityContextRepository securityContextRepository;
 
     @PostMapping("/register")
     public ResponseEntity<AuthUserResponse> register(
             @Valid @RequestBody RegisterRequest request,
             HttpServletRequest httpRequest
     ) {
-        String clientIp = resolveClientIp(httpRequest);
-        String normalizedEmail = request.email().trim().toLowerCase();
+        String clientIp = httpRequest.getRemoteAddr();
+        String emailHash = hashIdentifier(request.email());
         try {
             AuthUserResponse response = authService.register(request);
-            log.info("Security event [ACCOUNT_CREATED]: userId={}, nickname={}, email={}, ip={}",
-                    response.id(), response.nickname(), response.email(), clientIp);
+            log.info("Security event [ACCOUNT_CREATED]: userId={}, nickname=\"{}\", emailHash={}, ip={}",
+                    response.id(), sanitizeForLog(response.nickname()), emailHash, clientIp);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (RuntimeException ex) {
-            log.warn("Security event [ACCOUNT_CREATION_FAILED]: email={}, ip={}, reason={}",
-                    normalizedEmail, clientIp, ex.getClass().getSimpleName());
+            log.warn("Security event [ACCOUNT_CREATION_FAILED]: emailHash={}, ip={}, reason={}",
+                    emailHash, clientIp, ex.getClass().getSimpleName());
             throw ex;
         }
     }
@@ -60,30 +60,36 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
-        String clientIp = resolveClientIp(httpRequest);
-        String normalizedEmail = request.email().trim().toLowerCase();
+        String clientIp = httpRequest.getRemoteAddr();
+        String emailHash = hashIdentifier(request.email());
         try {
             AuthUserResponse response = authService.login(request, httpRequest, httpResponse);
-            log.info("Security event [LOGIN_SUCCESS]: userId={}, email={}, ip={}",
-                    response.id(), response.email(), clientIp);
+            log.info("Security event [LOGIN_SUCCESS]: userId={}, emailHash={}, ip={}",
+                    response.id(), emailHash, clientIp);
             return ResponseEntity.ok(response);
         } catch (InvalidCredentialsException ex) {
-            log.warn("Security event [LOGIN_FAILED]: email={}, ip={}", normalizedEmail, clientIp);
+            log.warn("Security event [LOGIN_FAILED]: emailHash={}, ip={}", emailHash, clientIp);
             throw ex;
         } catch (AccountBannedException ex) {
-            log.warn("Security event [LOGIN_BLOCKED]: email={}, ip={}, code={}",
-                    normalizedEmail, clientIp, ex.getErrorCode().name());
+            log.warn("Security event [LOGIN_BLOCKED]: emailHash={}, ip={}, code={}",
+                    emailHash, clientIp, ex.getErrorCode().name());
             throw ex;
         }
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletRequest request) {
+    public ResponseEntity<Void> logout(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            HttpServletRequest request
+    ) {
         HttpSession session = request.getSession(false);
         if (session != null) {
             session.invalidate();
         }
         SecurityContextHolder.clearContext();
+        if (user != null) {
+            log.info("Security event [LOGOUT]: userId={}, ip={}", user.getId(), request.getRemoteAddr());
+        }
         return ResponseEntity.noContent().build();
     }
 
@@ -149,11 +155,20 @@ public class AuthController {
         return ResponseEntity.ok(userService.getNicknameHistory(user.getId()));
     }
 
-    private String resolveClientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
+    private static String hashIdentifier(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "empty";
         }
-        return request.getRemoteAddr();
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(raw.trim().toLowerCase().getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash, 0, 6);
+        } catch (NoSuchAlgorithmException ex) {
+            return Integer.toHexString(raw.trim().toLowerCase().hashCode());
+        }
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("[\\r\\n\\t]", " ");
     }
 }

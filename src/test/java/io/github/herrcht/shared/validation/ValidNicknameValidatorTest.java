@@ -8,9 +8,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class NicknameValidatorTest {
+class ValidNicknameValidatorTest {
 
-    private final NicknameValidator validator = new NicknameValidator();
+    private final ValidNicknameValidator validator = new ValidNicknameValidator();
 
     @Test
     @DisplayName("Should delegate null check to @NotBlank")

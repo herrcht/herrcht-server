@@ -11,11 +11,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.*;
 import java.util.List;
 
 @Slf4j
@@ -42,17 +38,21 @@ public class ServerDocsService {
                 return;
             }
 
+            int generatedCount = 0;
             for (String docName : DOC_NAMES) {
                 String defaultFileName = formatLocalizedFileName(docName, DEFAULT_LANG);
-                Path targetFile = docsPath.resolve(defaultFileName);
-                if (Files.notExists(targetFile)) {
+                Path targetFile = docsPath.resolve(defaultFileName).normalize();
+                if (targetFile.startsWith(docsPath) && Files.notExists(targetFile)) {
                     ClassPathResource example = new ClassPathResource("docs-examples/" + docName + ".md");
                     try (InputStream is = example.getInputStream()) {
                         Files.copy(is, targetFile, StandardCopyOption.REPLACE_EXISTING);
+                        generatedCount++;
                         log.info("Generated default documentation file: {}", targetFile);
                     }
                 }
             }
+            log.info("Server docs directory ready: path={}, defaultLang={}, generatedDefaults={}",
+                    docsPath, DEFAULT_LANG, generatedCount);
         } catch (AccessDeniedException e) {
             log.warn(
                     "Permission denied while initializing external docs directory '{}' as user '{}' (denied path: '{}', reason: '{}'). Falling back to bundled classpath docs.",
@@ -89,16 +89,25 @@ public class ServerDocsService {
     private String readDoc(String docName, String resolvedLanguage) {
         String lang = SupportedLanguage.resolveCode(resolvedLanguage);
         Path docsDir = Paths.get(serverProperties.getDocsDir()).toAbsolutePath().normalize();
-        Path localizedPath = docsDir.resolve(formatLocalizedFileName(docName, lang));
-        Path defaultPath = docsDir.resolve(formatLocalizedFileName(docName, DEFAULT_LANG));
+        Path localizedPath = docsDir.resolve(formatLocalizedFileName(docName, lang)).normalize();
+        Path defaultPath = docsDir.resolve(formatLocalizedFileName(docName, DEFAULT_LANG)).normalize();
+
+        if (!localizedPath.startsWith(docsDir) || !defaultPath.startsWith(docsDir)) {
+            log.warn("Security audit [DOCS_PATH_TRAVERSAL_BLOCKED]: doc={}, requestedLang={}",
+                    docName, sanitizeForLog(lang));
+            return "";
+        }
 
         try {
             String rawContent;
             if (Files.exists(localizedPath)) {
                 rawContent = Files.readString(localizedPath, StandardCharsets.UTF_8);
             } else if (Files.exists(defaultPath)) {
+                log.debug("Docs localization fallback: doc={}, requestedLang={}, fallbackFile={}",
+                        docName, sanitizeForLog(lang), defaultPath.getFileName());
                 rawContent = Files.readString(defaultPath, StandardCharsets.UTF_8);
             } else {
+                log.debug("Docs classpath fallback: doc={}, requestedLang={}", docName, sanitizeForLog(lang));
                 ClassPathResource fallback = new ClassPathResource("docs-examples/" + docName + ".md");
                 rawContent = fallback.getContentAsString(StandardCharsets.UTF_8);
             }
@@ -107,7 +116,7 @@ public class ServerDocsService {
             log.error(
                     "Failed to read doc '{}' for language '{}' from '{}' ({}: {})",
                     docName,
-                    lang,
+                    sanitizeForLog(lang),
                     docsDir,
                     e.getClass().getSimpleName(),
                     e.getMessage(),
@@ -128,5 +137,9 @@ public class ServerDocsService {
         return content
                 .replace("<", "&lt;")
                 .replace(">", "&gt;");
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
     }
 }

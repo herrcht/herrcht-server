@@ -104,8 +104,9 @@ public class PlanetEconomyService {
             res.setAmount(updated.setScale(4, RoundingMode.HALF_UP));
 
             if (previousAmount.compareTo(BigDecimal.ZERO) > 0 && res.getAmount().compareTo(BigDecimal.ZERO) == 0) {
-                log.warn("Economy audit [RESOURCE_DEPLETED]: planetId={}, resource={}",
-                        planet.getId(), res.getResourceType());
+                log.warn("Economy audit [RESOURCE_DEPLETED]: userId={}, planetId={}, resource={}, previousAmount={}, productionPerHour={}, consumptionPerHour={}, energyEfficiency={}",
+                        civilization.getUserId(), planet.getId(), res.getResourceType(),
+                        previousAmount, res.getProductionPerHour(), res.getConsumptionPerHour(), efficiency);
             }
         }
 

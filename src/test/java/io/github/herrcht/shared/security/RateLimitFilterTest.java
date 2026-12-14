@@ -9,8 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -25,27 +23,29 @@ class RateLimitFilterTest {
         properties = new ServerProperties();
         properties.getRateLimit().setEnabled(true);
         properties.getRateLimit().setRequestsPerMinute(2);
-        properties.getRateLimit().setTrustedProxies(List.of("172.16.0.0/12"));
+        properties.getRateLimit().setWarnOnPrivateIp(false);
 
         filter = new RateLimitFilter(properties, new InMemoryRateLimitStore());
         filterChain = mock(FilterChain.class);
     }
 
     @Test
-    @DisplayName("Should ignore X-Forwarded-For when remoteAddr is not a trusted proxy (anti-spoofing)")
-    void shouldIgnoreForwardedHeaderFromUntrustedClient() throws Exception {
+    @DisplayName("Should rate limit by remoteAddr regardless of raw X-Forwarded-For header (native proxy strategy)")
+    void shouldRateLimitByRemoteAddrIgnoringRawForwardedHeader() throws Exception {
         for (int i = 1; i <= 2; i++) {
-            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/ping");
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/ping");
             req.setRemoteAddr("200.10.20.30");
             req.addHeader("X-Forwarded-For", "8.8.8." + i); // Spoof attempt
             MockHttpServletResponse res = new MockHttpServletResponse();
 
             filter.doFilter(req, res, filterChain);
             assertEquals(200, res.getStatus());
+            assertEquals("2", res.getHeader("X-RateLimit-Limit"));
+            assertEquals(String.valueOf(2 - i), res.getHeader("X-RateLimit-Remaining"));
         }
 
-        // 3rd request from same real IP must be blocked despite changing X-Forwarded-For
-        MockHttpServletRequest blockedReq = new MockHttpServletRequest("GET", "/api/v1/ping");
+        // 3rd request from same remoteAddr must be blocked despite changing X-Forwarded-For
+        MockHttpServletRequest blockedReq = new MockHttpServletRequest("GET", "/api/ping");
         blockedReq.setRemoteAddr("200.10.20.30");
         blockedReq.addHeader("X-Forwarded-For", "1.1.1.1");
         MockHttpServletResponse blockedRes = new MockHttpServletResponse();
@@ -53,16 +53,39 @@ class RateLimitFilterTest {
         filter.doFilter(blockedReq, blockedRes, filterChain);
 
         assertEquals(429, blockedRes.getStatus());
+        assertEquals("0", blockedRes.getHeader("X-RateLimit-Remaining"));
         assertTrue(blockedRes.getContentAsString().contains("RATE_LIMIT_EXCEEDED"));
         verify(filterChain, times(2)).doFilter(any(), any());
     }
 
     @Test
-    @DisplayName("Should extract real client IP when coming through trusted proxy")
-    void shouldUseForwardedIpFromTrustedProxy() throws Exception {
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/ping");
-        req.setRemoteAddr("172.18.0.2"); // Docker proxy
-        req.addHeader("X-Forwarded-For", "198.51.100.42, 172.18.0.2");
+    @DisplayName("Should track separate buckets per resolved remoteAddr")
+    void shouldIsolateBucketsByRemoteAddr() throws Exception {
+        MockHttpServletRequest req1 = new MockHttpServletRequest("GET", "/api/ping");
+        req1.setRemoteAddr("198.51.100.42");
+        MockHttpServletResponse res1 = new MockHttpServletResponse();
+
+        MockHttpServletRequest req2 = new MockHttpServletRequest("GET", "/api/ping");
+        req2.setRemoteAddr("198.51.100.43");
+        MockHttpServletResponse res2 = new MockHttpServletResponse();
+
+        filter.doFilter(req1, res1, filterChain);
+        filter.doFilter(req2, res2, filterChain);
+
+        assertEquals(200, res1.getStatus());
+        assertEquals("1", res1.getHeader("X-RateLimit-Remaining"));
+        assertEquals(200, res2.getStatus());
+        assertEquals("1", res2.getHeader("X-RateLimit-Remaining"));
+        verify(filterChain, times(2)).doFilter(any(), any());
+    }
+
+    @Test
+    @DisplayName("Should still apply rate limiting even when warnOnPrivateIp is enabled on internal IP")
+    void shouldApplyRateLimitWhenWarnOnPrivateIpEnabled() throws Exception {
+        properties.getRateLimit().setWarnOnPrivateIp(true);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/ping");
+        req.setRemoteAddr("172.18.0.1");
         MockHttpServletResponse res = new MockHttpServletResponse();
 
         filter.doFilter(req, res, filterChain);
@@ -74,19 +97,15 @@ class RateLimitFilterTest {
     }
 
     @Test
-    @DisplayName("Should skip rate limiting when trusted proxy sends missing or internal-only X-Forwarded-For")
-    void shouldSkipRateLimitOnProxyMisconfiguration() throws Exception {
-        for (int i = 0; i < 5; i++) {
-            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/ping");
-            req.setRemoteAddr("172.18.0.1");
-            req.addHeader("X-Forwarded-For", "172.18.0.1"); // Misconfigured Docker bridge without IPv6
-            MockHttpServletResponse res = new MockHttpServletResponse();
+    @DisplayName("Should skip filtering for non-API routes")
+    void shouldSkipNonApiPaths() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/ws/chat");
+        req.setRemoteAddr("200.10.20.30");
+        MockHttpServletResponse res = new MockHttpServletResponse();
 
-            filter.doFilter(req, res, filterChain);
-            assertEquals(200, res.getStatus());
-            assertNull(res.getHeader("X-RateLimit-Limit"));
-        }
+        filter.doFilter(req, res, filterChain);
 
-        verify(filterChain, times(5)).doFilter(any(), any());
+        assertNull(res.getHeader("X-RateLimit-Limit"));
+        verify(filterChain).doFilter(req, res);
     }
 }

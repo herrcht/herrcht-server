@@ -3,16 +3,20 @@ package io.github.herrcht.shared.config;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
-import java.util.List;
+import java.util.Set;
 
+@Slf4j
 @Configuration
 @ConfigurationProperties(prefix = "herrcht.server")
 @Getter
 @Setter
 public class ServerProperties {
+
+    private static final Set<String> LOOPBACK_ADDRESSES = Set.of("127.0.0.1", "localhost", "::1", "0:0:0:0:0:0:0:1");
 
     private String name = "Herrcht Server";
     private boolean registrationEnabled = true;
@@ -42,6 +46,12 @@ public class ServerProperties {
             messaging = new Messaging();
         }
         messaging.sanitize();
+
+        if (adminShell.isEnabled() && adminShell.getBindAddress() != null
+                && !LOOPBACK_ADDRESSES.contains(adminShell.getBindAddress().trim().toLowerCase())) {
+            log.warn("Security warning: herrcht.server.admin-shell.bind-address is set to non-loopback address '{}'. Ensure network/firewall isolation.",
+                    adminShell.getBindAddress());
+        }
     }
 
     @Getter
@@ -58,13 +68,7 @@ public class ServerProperties {
         private boolean enabled = true;
         private String store = "memory"; // memory, jdbc ou redis
         private int requestsPerMinute = 60;
-        private List<String> trustedProxies = List.of(
-                "127.0.0.1/32",
-                "::1/128",
-                "10.0.0.0/8",
-                "172.16.0.0/12",
-                "192.168.0.0/16"
-        );
+        private boolean warnOnPrivateIp = false;
     }
 
     @Getter
@@ -93,9 +97,11 @@ public class ServerProperties {
 
         public void sanitize() {
             if (maxSubjectLength < 20 || maxSubjectLength > 140) {
+                log.warn("Invalid herrcht.server.messaging.max-subject-length ({}). Falling back to 140.", maxSubjectLength);
                 maxSubjectLength = 140;
             }
             if (maxBodyLength < 100 || maxBodyLength > 4000) {
+                log.warn("Invalid herrcht.server.messaging.max-body-length ({}). Falling back to 4000.", maxBodyLength);
                 maxBodyLength = 4000;
             }
             if (chat == null) {
@@ -114,6 +120,7 @@ public class ServerProperties {
 
         public void sanitize() {
             if (maxMessageLength < 50 || maxMessageLength > 2000) {
+                log.warn("Invalid herrcht.server.messaging.chat.max-message-length ({}). Falling back to 500.", maxMessageLength);
                 maxMessageLength = 500;
             }
         }

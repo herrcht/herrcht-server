@@ -4,6 +4,7 @@ import io.github.herrcht.game.domain.BuildingType;
 import io.github.herrcht.game.domain.ResourceType;
 import io.github.herrcht.shared.config.GameProperties;
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +13,7 @@ import java.math.RoundingMode;
 import java.util.EnumMap;
 import java.util.Map;
 
+@Slf4j
 @Component
 public class BuildingCatalog {
 
@@ -148,7 +150,7 @@ public class BuildingCatalog {
                     map.put(resType, val);
                 }
             } catch (IllegalArgumentException ignored) {
-                // Ignora chaves de recurso inválidas no YAML
+                log.warn("Configuration warning [INVALID_RESOURCE_KEY]: resourceKey={}", key);
             }
         });
         return map.isEmpty() ? Map.of() : Map.copyOf(map);
@@ -165,5 +167,4 @@ public class BuildingCatalog {
     public Map<BuildingType, BuildingSpec> all() {
         return Map.copyOf(specs);
     }
-
 }

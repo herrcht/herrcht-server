@@ -2,6 +2,7 @@ package io.github.herrcht.shared.security;
 
 import io.github.herrcht.shared.config.ServerProperties;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.Connector;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Component;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AdminPortCustomizer implements WebServerFactoryCustomizer<TomcatServletWebServerFactory> {
@@ -27,7 +29,9 @@ public class AdminPortCustomizer implements WebServerFactoryCustomizer<TomcatSer
         adminConnector.setScheme("http");
         adminConnector.setPort(shell.getPort());
         try {
-            adminConnector.setProperty("address", InetAddress.getByName(shell.getBindAddress()).getHostAddress());
+            String resolvedAddress = InetAddress.getByName(shell.getBindAddress()).getHostAddress();
+            adminConnector.setProperty("address", resolvedAddress);
+            log.info("Security audit [ADMIN_SHELL_CONNECTOR_BOUND]: address={}, port={}", resolvedAddress, shell.getPort());
         } catch (UnknownHostException ex) {
             throw new IllegalStateException("Invalid herrcht.server.admin-shell.bind-address: " + shell.getBindAddress(), ex);
         }

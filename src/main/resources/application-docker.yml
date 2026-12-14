@@ -15,3 +15,6 @@ spring:
 herrcht:
   cors:
     allowed-origins: ${HERRCHT_CORS_ALLOWED_ORIGINS:https://herrcht.github.io}
+  server:
+    rate-limit:
+      warn-on-private-ip: ${HERRCHT_RATE_LIMIT_WARN_PRIVATE_IP:true}

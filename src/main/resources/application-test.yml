@@ -12,3 +12,5 @@ herrcht:
     store: jdbc
   server:
     docs-dir: ${java.io.tmpdir}/herrcht-test-docs
+    rate-limit:
+      enabled: false

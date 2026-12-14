@@ -36,13 +36,14 @@ public class AdminApiKeyFilter extends OncePerRequestFilter implements AdminShel
     ) throws ServletException, IOException {
         ServerProperties.AdminShell shell = serverProperties.getAdminShell();
         String uri = request.getRequestURI();
+        String safeUri = sanitizeForLog(uri);
         boolean isAdminPort = shell.isEnabled() && shell.getPort() > 0 && request.getLocalPort() == shell.getPort();
         boolean isAdminPath = uri != null && uri.startsWith(ADMIN_PATH_PREFIX);
 
         // 1. Bloqueia acesso a /internal/admin pela porta pública (8080)
         if (!isAdminPort && isAdminPath) {
-            log.warn("Security audit [ADMIN_PUBLIC_PORT_PROBE]: method={}, path={}, remoteAddr={}",
-                    request.getMethod(), uri, request.getRemoteAddr());
+            log.warn("Shell audit [ADMIN_PUBLIC_PORT_PROBE]: method={}, path={}, remoteAddr={}",
+                    request.getMethod(), safeUri, request.getRemoteAddr());
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
@@ -50,14 +51,16 @@ public class AdminApiKeyFilter extends OncePerRequestFilter implements AdminShel
         // 2. Na porta administrativa (9090), aceita apenas /internal/admin/** autenticado via X-Admin-Key
         if (isAdminPort) {
             if (!isAdminPath) {
+                log.warn("Shell audit [ADMIN_PORT_INVALID_PATH]: method={}, path={}, remoteAddr={}",
+                        request.getMethod(), safeUri, request.getRemoteAddr());
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return;
             }
 
             String providedKey = request.getHeader(ADMIN_KEY_HEADER);
             if (!tokenManager.isValidToken(providedKey)) {
-                log.warn("Security audit [ADMIN_API_UNAUTHORIZED]: method={}, path={}, remoteAddr={}",
-                        request.getMethod(), uri, request.getRemoteAddr());
+                log.warn("Shell audit [ADMIN_API_UNAUTHORIZED]: method={}, path={}, remoteAddr={}",
+                        request.getMethod(), safeUri, request.getRemoteAddr());
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType("application/problem+json");
                 response.getWriter().write("""
@@ -69,7 +72,7 @@ public class AdminApiKeyFilter extends OncePerRequestFilter implements AdminShel
                           "instance": "%s",
                           "code": "INVALID_ADMIN_KEY"
                         }
-                        """.formatted(uri));
+                        """.formatted(safeUri));
                 return;
             }
 
@@ -82,5 +85,9 @@ public class AdminApiKeyFilter extends OncePerRequestFilter implements AdminShel
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("[\\r\\n\\t]", " ");
     }
 }

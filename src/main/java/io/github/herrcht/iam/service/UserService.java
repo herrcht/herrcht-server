@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -85,9 +85,13 @@ public class UserService {
         String normalizedEmail = email.trim().toLowerCase();
 
         if (userRepository.existsByEmail(normalizedEmail)) {
+            log.warn("Iam audit [USER_CREATE_REJECTED]: actor={}, reason=EMAIL_ALREADY_IN_USE",
+                    SecurityActorResolver.currentActor());
             throw new EmailAlreadyInUseException();
         }
-        if (userRepository.existsByNickname(normalizedNickname)) {
+        if (userRepository.existsByNicknameIgnoreCase(normalizedNickname)) {
+            log.warn("Iam audit [USER_CREATE_REJECTED]: actor={}, nickname=\"{}\", reason=NICKNAME_ALREADY_IN_USE",
+                    SecurityActorResolver.currentActor(), sanitizeForLog(normalizedNickname));
             throw new NicknameAlreadyInUseException();
         }
 
@@ -101,8 +105,9 @@ public class UserService {
                 .build();
 
         User saved = userRepository.save(user);
-        log.info("Security audit [USER_CREATED]: actor={}, userId={}, role={}",
-                SecurityActorResolver.currentActor(), saved.getId(), resolvedRole == null ? "PLAYER" : resolvedRole.getCode());
+        log.info("Iam audit [USER_CREATED]: actor={}, userId={}, nickname=\"{}\", role={}",
+                SecurityActorResolver.currentActor(), saved.getId(), sanitizeForLog(saved.getNickname()),
+                resolvedRole == null ? "PLAYER" : resolvedRole.getCode());
         return UserProfileResponse.from(saved);
     }
 
@@ -116,8 +121,8 @@ public class UserService {
         User saved = userRepository.save(user);
 
         // Revoga sessões ativas para que novas permissões/restrições entrem em vigor imediatamente
-        sessionService.revokeAllByPrincipalEmail(saved.getEmail());
-        log.info("Security audit [USER_ROLE_ASSIGNED]: actor={}, userId={}, fromRole={}, toRole={}",
+        sessionService.revokeAllByPrincipalEmail(saved.getEmail(), saved.getId(), "ROLE_CHANGED");
+        log.info("Iam audit [USER_ROLE_ASSIGNED]: actor={}, targetUserId={}, fromRole={}, toRole={}",
                 SecurityActorResolver.currentActor(), saved.getId(), previousRole, resolvedRole == null ? "PLAYER" : resolvedRole.getCode());
 
         return UserProfileResponse.from(saved);
@@ -126,7 +131,7 @@ public class UserService {
     @Transactional
     public UserProfileResponse adminChangeNickname(UUID targetUserId, String newNickname) {
         if (!serverProperties.getAdmin().isUserRenameEnabled()) {
-            log.warn("Security audit [ADMIN_USER_RENAME_BLOCKED]: actor={}, targetUserId={}, reason=FEATURE_DISABLED",
+            log.warn("Iam audit [ADMIN_USER_RENAME_BLOCKED]: actor={}, targetUserId={}, reason=FEATURE_DISABLED",
                     SecurityActorResolver.currentActor(), targetUserId);
             throw new AdminFeatureDisabledException();
         }
@@ -137,7 +142,7 @@ public class UserService {
     @Transactional
     public void adminResetPassword(UUID targetUserId, String newRawPassword) {
         if (!serverProperties.getAdmin().isUserPasswordResetEnabled()) {
-            log.warn("Security audit [ADMIN_PASSWORD_RESET_BLOCKED]: actor={}, targetUserId={}, reason=FEATURE_DISABLED",
+            log.warn("Iam audit [ADMIN_PASSWORD_RESET_BLOCKED]: actor={}, targetUserId={}, reason=FEATURE_DISABLED",
                     SecurityActorResolver.currentActor(), targetUserId);
             throw new AdminFeatureDisabledException();
         }
@@ -146,30 +151,31 @@ public class UserService {
         userRepository.save(user);
 
         // Derruba sessões ativas comprometidas/antigas após reset de senha
-        sessionService.revokeAllByPrincipalEmail(user.getEmail());
-        log.info("Security audit [USER_PASSWORD_RESET]: actor={}, targetUserId={}",
+        sessionService.revokeAllByPrincipalEmail(user.getEmail(), user.getId(), "ADMIN_PASSWORD_RESET");
+        log.info("Iam audit [USER_PASSWORD_RESET]: actor={}, targetUserId={}",
                 SecurityActorResolver.currentActor(), user.getId());
     }
 
     @Transactional
     public void deleteUser(UUID targetUserId) {
         if (!serverProperties.getAdmin().isUserDeleteEnabled()) {
-            log.warn("Security audit [ADMIN_USER_DELETE_BLOCKED]: actor={}, targetUserId={}, reason=FEATURE_DISABLED",
+            log.warn("Iam audit [ADMIN_USER_DELETE_BLOCKED]: actor={}, targetUserId={}, reason=FEATURE_DISABLED",
                     SecurityActorResolver.currentActor(), targetUserId);
             throw new AdminFeatureDisabledException();
         }
         User user = findUserOrThrow(targetUserId);
         if (isAdminUser(user)) {
-            log.warn("Security audit [ADMIN_USER_DELETE_BLOCKED]: actor={}, targetUserId={}, reason=ADMIN_PROTECTED",
+            log.warn("Iam audit [ADMIN_USER_DELETE_BLOCKED]: actor={}, targetUserId={}, reason=ADMIN_PROTECTED",
                     SecurityActorResolver.currentActor(), targetUserId);
             throw new AdminUserDeletionForbiddenException();
         }
 
         String email = user.getEmail();
+        String deletedNickname = sanitizeForLog(user.getNickname());
         userRepository.delete(user);
-        sessionService.revokeAllByPrincipalEmail(email);
-        log.info("Security audit [USER_DELETED]: actor={}, targetUserId={}",
-                SecurityActorResolver.currentActor(), targetUserId);
+        sessionService.revokeAllByPrincipalEmail(email, targetUserId, "ACCOUNT_DELETED");
+        log.info("Iam audit [USER_DELETED]: actor={}, targetUserId={}, nickname=\"{}\"",
+                SecurityActorResolver.currentActor(), targetUserId, deletedNickname);
     }
 
     private boolean isAdminUser(User user) {
@@ -202,7 +208,7 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public java.util.List<NicknameHistoryResponse> getNicknameHistory(UUID userId) {
+    public List<NicknameHistoryResponse> getNicknameHistory(UUID userId) {
         findUserOrThrow(userId);
         return nicknameHistoryRepository.findAllByUserIdOrderByChangedAtDesc(userId).stream()
                 .map(NicknameHistoryResponse::from)
@@ -225,6 +231,8 @@ public class UserService {
                     .ifPresent(lastChange -> {
                         OffsetDateTime nextAllowedAt = lastChange.getChangedAt().plus(SELF_NICKNAME_COOLDOWN);
                         if (now.isBefore(nextAllowedAt)) {
+                            log.warn("Iam audit [NICKNAME_CHANGE_REJECTED]: actor={}, targetUserId={}, reason=COOLDOWN_ACTIVE, nextAllowedAt={}",
+                                    SecurityActorResolver.currentActor(), user.getId(), nextAllowedAt);
                             throw new NicknameChangeCooldownException(
                                     "You can change your nickname again after " + nextAllowedAt + "."
                             );
@@ -235,12 +243,16 @@ public class UserService {
         // 2. Verifica se outro jogador usa o nickname (case-insensitive)
         if (!currentNickname.equalsIgnoreCase(normalizedNickname)
                 && userRepository.existsByNicknameIgnoreCase(normalizedNickname)) {
+            log.warn("Iam audit [NICKNAME_CHANGE_REJECTED]: actor={}, targetUserId={}, requestedNickname=\"{}\", reason=NICKNAME_ALREADY_IN_USE",
+                    SecurityActorResolver.currentActor(), user.getId(), sanitizeForLog(normalizedNickname));
             throw new NicknameAlreadyInUseException();
         }
 
         // 3. Verifica se o nickname está em quarentena (3 meses)
         if (!currentNickname.equalsIgnoreCase(normalizedNickname)
                 && nicknameHistoryRepository.existsByOldNicknameIgnoreCaseAndQuarantineUntilAfter(normalizedNickname, now)) {
+            log.warn("Iam audit [NICKNAME_CHANGE_REJECTED]: actor={}, targetUserId={}, requestedNickname=\"{}\", reason=NICKNAME_IN_QUARANTINE",
+                    SecurityActorResolver.currentActor(), user.getId(), sanitizeForLog(normalizedNickname));
             throw new NicknameInQuarantineException(
                     "The nickname '" + normalizedNickname + "' is currently in quarantine."
             );
@@ -259,8 +271,9 @@ public class UserService {
         user.setNickname(normalizedNickname);
         User saved = userRepository.save(user);
         String event = administrative ? "ADMIN_USER_NICKNAME_CHANGED" : "USER_NICKNAME_CHANGED";
-        log.info("Security audit [{}]: actor={}, targetUserId={}, oldNickname={}, newNickname={}",
-                event, SecurityActorResolver.currentActor(), saved.getId(), currentNickname, normalizedNickname);
+        log.info("Iam audit [{}]: actor={}, targetUserId={}, oldNickname=\"{}\", newNickname=\"{}\"",
+                event, SecurityActorResolver.currentActor(), saved.getId(),
+                sanitizeForLog(currentNickname), sanitizeForLog(normalizedNickname));
 
         OffsetDateTime nextAllowedAt = !administrative
                 ? now.plus(SELF_NICKNAME_COOLDOWN)
@@ -270,5 +283,9 @@ public class UserService {
                 .filter(next -> next.isAfter(now))
                 .orElse(null);
         return UserProfileResponse.from(saved, nextAllowedAt);
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("[\\r\\n\\t]", " ");
     }
 }

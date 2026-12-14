@@ -204,7 +204,7 @@ class UserServiceTest {
         UserProfileResponse response = userService.assignRole(userId, modRoleId);
 
         assertEquals("MODERATOR", response.role());
-        verify(sessionService).revokeAllByPrincipalEmail("guard@herrcht.io");
+        verify(sessionService).revokeAllByPrincipalEmail("guard@herrcht.io", userId, "ROLE_CHANGED");
     }
 
     @Test
@@ -272,6 +272,6 @@ class UserServiceTest {
         userService.deleteUser(userId);
 
         verify(userRepository).delete(regularUser);
-        verify(sessionService).revokeAllByPrincipalEmail("pilotx@herrcht.io");
+        verify(sessionService).revokeAllByPrincipalEmail("pilotx@herrcht.io", userId, "ACCOUNT_DELETED");
     }
 }

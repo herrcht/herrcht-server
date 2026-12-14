@@ -2,6 +2,7 @@
 <configuration scan="true" scanPeriod="60 seconds">
 
     <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="herrcht"/>
+    <springProperty scope="context" name="ACTIVE_PROFILE" source="spring.profiles.active" defaultValue="local"/>
     <property name="LOG_DIR" value="${HERRCHT_LOG_DIR:-./logs}"/>
 
     <!-- Padrão legível colorido para desenvolvimento local/dev/test -->
@@ -9,9 +10,9 @@
               value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %highlight(%-5level) [%thread] %cyan(%-36.36logger{36}) : %msg%n"/>
 
     <!-- =================================================================== -->
-    <!-- PROFILES DEV & TEST: apenas console limpo, sem arquivos em disco    -->
+    <!-- PROFILES DEV, DEV-REDIS & TEST: console limpo, sem arquivos em disco -->
     <!-- =================================================================== -->
-    <springProfile name="dev | test">
+    <springProfile name="dev | dev-redis | test">
         <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
             <encoder>
                 <pattern>${CONSOLE_PATTERN}</pattern>
@@ -24,10 +25,10 @@
     </springProfile>
 
     <!-- =================================================================== -->
-    <!-- PROFILES LOCAL & DOCKER (quando dev/test não estão ativos):         -->
+    <!-- PROFILES LOCAL & DOCKER (quando dev/dev-redis/test não estão ativos):-->
     <!-- Console + Arquivos Estruturados + Retenção + Segregação LGPD/Audit  -->
     <!-- =================================================================== -->
-    <springProfile name="(local | docker) &amp; !dev &amp; !test">
+    <springProfile name="(local | docker) &amp; !dev &amp; !dev-redis &amp; !test">
 
         <!-- Console em texto legível no perfil local -->
         <springProfile name="local &amp; !docker">
@@ -42,14 +43,18 @@
         <springProfile name="docker">
             <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
                 <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-                    <customFields>{"service":"${APP_NAME}","stream":"all"}</customFields>
+                    <customFields>{"service":"${APP_NAME}","env":"${ACTIVE_PROFILE}","stream":"all","log_type":"all"}</customFields>
+                    <includeMdc>true</includeMdc>
                 </encoder>
             </appender>
         </springProfile>
 
-        <!-- 1. APPLICATION LOG (Geral: 14 dias, max 500MB) -->
+        <!-- 1. APPLICATION LOG (Geral: 14 dias, max 500MB - apenas eventos não especializados) -->
         <appender name="APP_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/application.log</file>
+            <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
+                <stream>application</stream>
+            </filter>
             <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
                 <fileNamePattern>${LOG_DIR}/archive/application.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
                 <maxFileSize>50MB</maxFileSize>
@@ -57,7 +62,8 @@
                 <totalSizeCap>500MB</totalSizeCap>
             </rollingPolicy>
             <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-                <customFields>{"service":"${APP_NAME}","stream":"application"}</customFields>
+                <customFields>{"service":"${APP_NAME}","env":"${ACTIVE_PROFILE}","stream":"application","log_type":"application"}</customFields>
+                <includeMdc>true</includeMdc>
             </encoder>
         </appender>
 
@@ -74,11 +80,12 @@
                 <totalSizeCap>1GB</totalSizeCap>
             </rollingPolicy>
             <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-                <customFields>{"service":"${APP_NAME}","stream":"security_moderation"}</customFields>
+                <customFields>{"service":"${APP_NAME}","env":"${ACTIVE_PROFILE}","stream":"security_moderation","log_type":"security_moderation"}</customFields>
+                <includeMdc>true</includeMdc>
             </encoder>
         </appender>
 
-        <!-- 3. CHAT EPHEMERAL LOG (30 dias, max 1GB - separável para LGPD/GDPR) -->
+        <!-- 3. CHAT EPHEMERAL LOG (30 dias, max 1GB - isolado para LGPD/GDPR) -->
         <appender name="CHAT_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/chat.log</file>
             <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
@@ -91,11 +98,12 @@
                 <totalSizeCap>1GB</totalSizeCap>
             </rollingPolicy>
             <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-                <customFields>{"service":"${APP_NAME}","stream":"chat"}</customFields>
+                <customFields>{"service":"${APP_NAME}","env":"${ACTIVE_PROFILE}","stream":"chat","log_type":"chat"}</customFields>
+                <includeMdc>true</includeMdc>
             </encoder>
         </appender>
 
-        <!-- 4. ERROR LOG (Apenas ERROR: 30 dias, max 250MB) -->
+        <!-- 4. ERROR LOG (Síncrono para garantir gravação imediata em falhas de boot: 30 dias, max 250MB) -->
         <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/error.log</file>
             <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
@@ -108,7 +116,62 @@
                 <totalSizeCap>250MB</totalSizeCap>
             </rollingPolicy>
             <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-                <customFields>{"service":"${APP_NAME}","stream":"error"}</customFields>
+                <customFields>{"service":"${APP_NAME}","env":"${ACTIVE_PROFILE}","stream":"error","log_type":"error"}</customFields>
+                <includeMdc>true</includeMdc>
+            </encoder>
+        </appender>
+
+        <!-- 5. ECONOMY AUDIT LOG (30 dias, max 500MB - obras, recursos, aceleração e colônias) -->
+        <appender name="ECONOMY_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/economy.log</file>
+            <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
+                <stream>economy</stream>
+            </filter>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/archive/economy.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+                <maxFileSize>50MB</maxFileSize>
+                <maxHistory>30</maxHistory>
+                <totalSizeCap>500MB</totalSizeCap>
+            </rollingPolicy>
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+                <customFields>{"service":"${APP_NAME}","env":"${ACTIVE_PROFILE}","stream":"economy","log_type":"economy"}</customFields>
+                <includeMdc>true</includeMdc>
+            </encoder>
+        </appender>
+
+        <!-- 6. ADMIN SHELL LOG (90 dias, max 500MB - comandos CLI e acesso à porta administrativa) -->
+        <appender name="SHELL_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/shell.log</file>
+            <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
+                <stream>shell</stream>
+            </filter>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/archive/shell.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+                <maxFileSize>50MB</maxFileSize>
+                <maxHistory>90</maxHistory>
+                <totalSizeCap>500MB</totalSizeCap>
+            </rollingPolicy>
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+                <customFields>{"service":"${APP_NAME}","env":"${ACTIVE_PROFILE}","stream":"shell","log_type":"shell"}</customFields>
+                <includeMdc>true</includeMdc>
+            </encoder>
+        </appender>
+
+        <!-- 7. IAM ADMIN LOG (90 dias, max 500MB - gestão de contas, roles, permissões e sessões) -->
+        <appender name="IAM_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/iam.log</file>
+            <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
+                <stream>iam</stream>
+            </filter>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/archive/iam.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+                <maxFileSize>50MB</maxFileSize>
+                <maxHistory>90</maxHistory>
+                <totalSizeCap>500MB</totalSizeCap>
+            </rollingPolicy>
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+                <customFields>{"service":"${APP_NAME}","env":"${ACTIVE_PROFILE}","stream":"iam","log_type":"iam"}</customFields>
+                <includeMdc>true</includeMdc>
             </encoder>
         </appender>
 
@@ -128,7 +191,27 @@
         <appender name="ASYNC_CHAT" class="ch.qos.logback.classic.AsyncAppender">
             <queueSize>4096</queueSize>
             <discardingThreshold>256</discardingThreshold>
+            <neverBlock>true</neverBlock>
             <appender-ref ref="CHAT_FILE"/>
+        </appender>
+
+        <appender name="ASYNC_ECONOMY" class="ch.qos.logback.classic.AsyncAppender">
+            <queueSize>2048</queueSize>
+            <discardingThreshold>256</discardingThreshold>
+            <neverBlock>true</neverBlock>
+            <appender-ref ref="ECONOMY_FILE"/>
+        </appender>
+
+        <appender name="ASYNC_SHELL" class="ch.qos.logback.classic.AsyncAppender">
+            <queueSize>1024</queueSize>
+            <discardingThreshold>0</discardingThreshold>
+            <appender-ref ref="SHELL_FILE"/>
+        </appender>
+
+        <appender name="ASYNC_IAM" class="ch.qos.logback.classic.AsyncAppender">
+            <queueSize>2048</queueSize>
+            <discardingThreshold>0</discardingThreshold>
+            <appender-ref ref="IAM_FILE"/>
         </appender>
 
         <root level="INFO">
@@ -136,6 +219,9 @@
             <appender-ref ref="ASYNC_APP"/>
             <appender-ref ref="ASYNC_AUDIT"/>
             <appender-ref ref="ASYNC_CHAT"/>
+            <appender-ref ref="ASYNC_ECONOMY"/>
+            <appender-ref ref="ASYNC_SHELL"/>
+            <appender-ref ref="ASYNC_IAM"/>
             <appender-ref ref="ERROR_FILE"/>
         </root>
     </springProfile>

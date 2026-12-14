@@ -8,9 +8,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class ColonyNameValidatorTest {
+class ValidColonyNameValidatorTest {
 
-    private final ColonyNameValidator validator = new ColonyNameValidator();
+    private final ValidColonyNameValidator validator = new ValidColonyNameValidator();
 
     @Test
     @DisplayName("Should delegate null check to @NotBlank")

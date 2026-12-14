@@ -11,14 +11,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.web.util.matcher.IpAddressMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
 
 @Slf4j
 @Component
@@ -46,13 +45,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        Optional<String> clientIpOpt = resolveClientIp(request, rateLimitConfig.getTrustedProxies());
-        if (clientIpOpt.isEmpty()) {
-            filterChain.doFilter(request, response);
-            return;
+        String clientIp = request.getRemoteAddr();
+        String safePath = sanitizeForLog(request.getRequestURI());
+        if (rateLimitConfig.isWarnOnPrivateIp() && isPrivateOrInternalIp(clientIp)) {
+            log.warn("Notice [PRIVATE_CLIENT_IP]: Request received with private/internal remoteAddr=[{}] on path=[{}]. Verify reverse proxy X-Forwarded-For headers and HERRCHT_INTERNAL_PROXIES.",
+                    clientIp, safePath);
         }
 
-        String clientIp = clientIpOpt.get();
         int limit = rateLimitConfig.getRequestsPerMinute();
         long currentMinute = Instant.now().getEpochSecond() / 60;
 
@@ -63,8 +62,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         response.setHeader("X-RateLimit-Remaining", String.valueOf(remaining));
 
         if (currentCount > limit) {
-            log.warn("Security audit [RATE_LIMIT_EXCEEDED]: method={}, path={}, ip={}, limit={}",
-                    request.getMethod(), request.getRequestURI(), clientIp, limit);
+            if (currentCount == limit + 1 || currentCount % 100 == 0) {
+                log.warn("Security audit [RATE_LIMIT_EXCEEDED]: method={}, path={}, ip={}, count={}, limit={}",
+                        request.getMethod(), safePath, clientIp, currentCount, limit);
+            }
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setContentType("application/problem+json");
             response.getWriter().write("""
@@ -79,7 +80,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     """.formatted(
                     ErrorCode.RATE_LIMIT_EXCEEDED.slug(),
                     ErrorCode.RATE_LIMIT_EXCEEDED.getDefaultDetail(),
-                    request.getRequestURI(),
+                    escapeJson(safePath),
                     ErrorCode.RATE_LIMIT_EXCEEDED.name()
             ));
             return;
@@ -88,45 +89,27 @@ public class RateLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private Optional<String> resolveClientIp(HttpServletRequest request, List<String> trustedProxies) {
-        String remoteAddr = request.getRemoteAddr();
-
-        if (!isTrustedProxy(remoteAddr, trustedProxies)) {
-            return Optional.of(remoteAddr);
-        }
-
-        String forwardedHeader = request.getHeader("X-Forwarded-For");
-        if (forwardedHeader == null || forwardedHeader.isBlank()) {
-            log.warn("Misconfiguration detected: request from trusted proxy IP [{}] has no X-Forwarded-For header. Skipping rate limit.", remoteAddr);
-            return Optional.empty();
-        }
-
-        String[] hops = forwardedHeader.split(",");
-        for (int i = hops.length - 1; i >= 0; i--) {
-            String candidateIp = hops[i].trim();
-            if (!candidateIp.isBlank() && !isTrustedProxy(candidateIp, trustedProxies)) {
-                return Optional.of(candidateIp);
-            }
-        }
-
-        log.warn("Misconfiguration detected: request from trusted proxy IP [{}] has X-Forwarded-For [{}] resolving exclusively to trusted proxy IPs (check Docker network/IPv6 proxy forwarding). Skipping rate limit.",
-                remoteAddr, forwardedHeader);
-        return Optional.empty();
-    }
-
-    private boolean isTrustedProxy(String ip, List<String> trustedProxies) {
-        if (ip == null || ip.isBlank() || trustedProxies == null || trustedProxies.isEmpty()) {
+    private boolean isPrivateOrInternalIp(String ip) {
+        if (ip == null || ip.isBlank()) {
             return false;
         }
-        for (String cidr : trustedProxies) {
-            try {
-                if (new IpAddressMatcher(cidr.trim()).matches(ip)) {
-                    return true;
-                }
-            } catch (IllegalArgumentException ignored) {
-                log.warn("Invalid CIDR configured in trusted-proxies: {}", cidr);
+        try {
+            InetAddress address = InetAddress.getByName(ip);
+            if (address.isLoopbackAddress() || address.isSiteLocalAddress() || address.isLinkLocalAddress()) {
+                return true;
             }
+            byte[] bytes = address.getAddress();
+            return bytes.length == 16 && (bytes[0] & 0xFE) == 0xFC;
+        } catch (UnknownHostException ignored) {
+            return false;
         }
-        return false;
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
+    }
+
+    private static String escapeJson(String value) {
+        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

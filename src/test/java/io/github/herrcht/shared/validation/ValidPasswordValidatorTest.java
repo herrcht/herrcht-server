@@ -5,9 +5,9 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class PasswordValidatorTest {
+class ValidPasswordValidatorTest {
 
-    private final PasswordValidator validator = new PasswordValidator();
+    private final ValidPasswordValidator validator = new ValidPasswordValidator();
 
     @Test
     void shouldAcceptValidPasswords() {

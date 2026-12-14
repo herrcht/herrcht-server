@@ -73,7 +73,7 @@ class GamePropertiesTest {
 
         props.sanitize();
 
-        assertEquals(new BigDecimal("500"), starter.getCredits());
+        assertEquals(new BigDecimal("5000"), starter.getCredits());
         assertEquals(new BigDecimal("300"), starter.getFood());
         assertEquals(new BigDecimal("300"), starter.getWater());
         assertEquals(new BigDecimal("400"), starter.getConstructionMaterials());

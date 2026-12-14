@@ -2,10 +2,12 @@ package io.github.herrcht.shared.security;
 
 import io.github.herrcht.shared.config.CorsProperties;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -15,14 +17,14 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
-import org.springframework.security.core.context.SecurityContextHolder;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -70,11 +72,14 @@ public class SecurityConfig {
                         .requestMatchers("/api/economy/coefficients").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
+                        .requestMatchers("/ws/chat").permitAll() // <-- Handshake WS autenticado via SessionTokenHandshakeInterceptor / STOMP CONNECT
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
-                            log.warn("Security audit [AUTHENTICATION_REQUIRED]: method={}, path={}, remoteAddr={}", request.getMethod(), request.getRequestURI(), request.getRemoteAddr());
+                            String safePath = sanitizeForLog(request.getRequestURI());
+                            log.warn("Security audit [AUTHENTICATION_REQUIRED]: method={}, path={}, remoteAddr={}",
+                                    request.getMethod(), safePath, request.getRemoteAddr());
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             response.setContentType("application/problem+json");
                             response.getWriter().write("""
@@ -86,15 +91,13 @@ public class SecurityConfig {
                                       "instance": "%s",
                                       "code": "UNAUTHENTICATED"
                                     }
-                                    """.formatted(request.getRequestURI()));
+                                    """.formatted(escapeJson(safePath)));
                         })
                         .accessDeniedHandler((request, response, accessDeniedException) -> {
-                            var authentication = SecurityContextHolder.getContext().getAuthentication();
-                            String actor = (authentication != null && authentication.isAuthenticated())
-                                    ? authentication.getName()
-                                    : "anonymous";
+                            String actorId = resolveActorIdentifier(SecurityContextHolder.getContext().getAuthentication());
+                            String safePath = sanitizeForLog(request.getRequestURI());
                             log.warn("Security audit [ACCESS_DENIED]: actor={}, method={}, path={}, remoteAddr={}",
-                                    actor, request.getMethod(), request.getRequestURI(), request.getRemoteAddr());
+                                    actorId, request.getMethod(), safePath, request.getRemoteAddr());
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                             response.setContentType("application/problem+json");
                             response.getWriter().write("""
@@ -106,11 +109,31 @@ public class SecurityConfig {
                                       "instance": "%s",
                                       "code": "ACCESS_DENIED"
                                     }
-                                    """.formatted(request.getRequestURI()));
+                                    """.formatted(escapeJson(safePath)));
                         })
                 );
 
         return http.build();
+    }
+
+    private static String resolveActorIdentifier(Authentication authentication) {
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken) {
+            return "anonymous";
+        }
+        if (authentication.getPrincipal() instanceof AuthenticatedActor actor && actor.getId() != null) {
+            return actor.getId().toString();
+        }
+        return sanitizeForLog(authentication.getName());
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
+    }
+
+    private static String escapeJson(String value) {
+        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     @Bean

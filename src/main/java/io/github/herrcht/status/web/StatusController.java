@@ -9,6 +9,7 @@ import io.github.herrcht.status.web.dto.PingResponse;
 import io.github.herrcht.status.web.dto.ServerStatusResponse;
 import io.github.herrcht.status.web.dto.VersionResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 
+@Slf4j
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
@@ -33,6 +35,9 @@ public class StatusController {
         String resolvedLanguage = SupportedLanguage.resolveCode(language);
         var links = serverProperties.getLinks();
         boolean online = readinessService.isReady();
+        if (!online) {
+            log.debug("Status endpoint queried while server startup sync is still in progress (online=false)");
+        }
         var response = new ServerStatusResponse(
                 serverProperties.getName(),
                 online,

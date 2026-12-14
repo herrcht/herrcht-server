@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.regex.Matcher;
@@ -60,16 +61,20 @@ public class PlanetService {
         Civilization civ = civilizationRepository.findById(userId)
                 .orElseThrow(() -> new PlanetDomainException(ErrorCode.CIVILIZATION_NOT_FOUND));
         Planet planet = planetRepository.findByIdAndCivilizationUserId(planetId, userId)
-                .orElseThrow(() -> new PlanetDomainException(ErrorCode.PLANET_NOT_FOUND));
+                .orElseThrow(() -> {
+                    log.warn("Economy audit [PLANET_RENAME_REJECTED]: userId={}, planetId={}, reason={}",
+                            userId, planetId, ErrorCode.PLANET_NOT_FOUND.name());
+                    return new PlanetDomainException(ErrorCode.PLANET_NOT_FOUND);
+                });
 
-        String previousName = planet.getName();
+        String previousName = sanitizeForLog(planet.getName());
         String trimmedName = newName.trim();
         planet.setName(trimmedName);
         planetRepository.save(planet);
 
         synchronizePlanetState(civ, planet, now);
-        log.info("Economy audit [PLANET_RENAMED]: userId={}, planetId={}, from={}, to={}",
-                userId, planetId, previousName, trimmedName);
+        log.info("Economy audit [PLANET_RENAMED]: userId={}, planetId={}, from=\"{}\", to=\"{}\"",
+                userId, planetId, previousName, sanitizeForLog(trimmedName));
         return buildSnapshot(civ, planet, now);
     }
 
@@ -109,7 +114,11 @@ public class PlanetService {
         Civilization civ = civilizationRepository.findById(userId)
                 .orElseThrow(() -> new PlanetDomainException(ErrorCode.CIVILIZATION_NOT_FOUND));
         Planet planet = planetRepository.findByIdAndCivilizationUserId(planetId, userId)
-                .orElseThrow(() -> new PlanetDomainException(ErrorCode.PLANET_NOT_FOUND));
+                .orElseThrow(() -> {
+                    log.warn("Economy audit [BUILDING_UPGRADE_REJECTED]: userId={}, planetId={}, building={}, reason={}",
+                            userId, planetId, buildingType, ErrorCode.PLANET_NOT_FOUND.name());
+                    return new PlanetDomainException(ErrorCode.PLANET_NOT_FOUND);
+                });
 
         // 1. Catch-up cronológico e materialização até agora
         synchronizePlanetState(civ, planet, now);
@@ -166,9 +175,10 @@ public class PlanetService {
                 currentLevel, adminLevel, planet.getCorruption(), gameProperties.getAcceleration());
         Instant finishesAt = now.plusSeconds(durationSeconds);
 
+        UUID eventId = UUID.randomUUID();
         String payload = "{\"buildingType\":\"" + buildingType.name() + "\",\"targetLevel\":" + (currentLevel + 1) + "}";
         eventRepository.save(new ScheduledEvent(
-                UUID.randomUUID(),
+                eventId,
                 planet.getId(),
                 EventType.BUILDING_COMPLETE,
                 payload,
@@ -176,8 +186,9 @@ public class PlanetService {
                 now
         ));
 
-        log.info("Economy audit [BUILDING_UPGRADE_STARTED]: userId={}, planetId={}, building={}, fromLevel={}, toLevel={}, creditCost={}, resourceCosts={}, remainingCredits={}, finishesAt={}",
-                userId, planetId, buildingType, currentLevel, currentLevel + 1, creditCost, resourceCosts, civ.getCredits(), finishesAt);
+        log.info("Economy audit [BUILDING_UPGRADE_STARTED]: eventId={}, userId={}, planetId={}, building={}, fromLevel={}, toLevel={}, durationSeconds={}, acceleration={}x, creditCost={}, resourceCosts={}, remainingCredits={}, finishesAt={}",
+                eventId, userId, planetId, buildingType, currentLevel, currentLevel + 1,
+                durationSeconds, gameProperties.getAcceleration(), creditCost, resourceCosts, civ.getCredits(), finishesAt);
 
         economyService.syncDepletionEvents(planet, now);
         return buildSnapshot(civ, planet, now);
@@ -241,8 +252,12 @@ public class PlanetService {
                     .orElseGet(() -> new PlanetBuilding(UUID.randomUUID(), planet.getId(), type, 0));
             building.setLevel(building.getLevel() + 1);
             buildingRepository.save(building);
-            log.info("Economy audit [BUILDING_COMPLETED]: userId={}, planetId={}, building={}, newLevel={}",
-                    civ.getUserId(), planet.getId(), type, building.getLevel());
+            long lagMs = Math.max(0L, Duration.between(eventTime, Instant.now()).toMillis());
+            log.info("Economy audit [BUILDING_COMPLETED]: eventId={}, userId={}, planetId={}, building={}, newLevel={}, scheduledFor={}, lagMs={}",
+                    event.getId(), civ.getUserId(), planet.getId(), type, building.getLevel(), eventTime, lagMs);
+        } else if (event.getEventType() == EventType.RESOURCE_DEPLETED) {
+            log.info("Economy audit [DEPLETION_EVENT_PROCESSED]: eventId={}, userId={}, planetId={}, payload={}, scheduledFor={}",
+                    event.getId(), civ.getUserId(), planet.getId(), event.getPayload(), eventTime);
         }
 
         // Recalcula taxas com o novo estado (pós-construção ou pós-escassez)
@@ -280,7 +295,7 @@ public class PlanetService {
             try {
                 starterSet.add(BuildingType.valueOf(name));
             } catch (IllegalArgumentException ignored) {
-                // Ignora nomes inválidos configurados no YAML
+                log.warn("Configuration warning [INVALID_STARTER_BUILDING]: buildingName={}", name);
             }
         }
         starterSet.add(BuildingType.ADMINISTRATIVE_CENTER);
@@ -303,8 +318,8 @@ public class PlanetService {
 
         economyService.recalculateRates(capital);
         economyService.syncDepletionEvents(capital, now);
-        log.info("Economy audit [COLONY_INITIALIZED]: userId={}, planetId={}, planetName={}, credits={}, population={}",
-                userId, planetId, capitalName, civ.getCredits(), capital.getPopulation());
+        log.info("Economy audit [COLONY_INITIALIZED]: userId={}, planetId={}, planetName=\"{}\", credits={}, population={}, starterBuildings={}",
+                userId, planetId, sanitizeForLog(capitalName), civ.getCredits(), capital.getPopulation(), starterSet);
         return civ;
     }
 
@@ -314,6 +329,13 @@ public class PlanetService {
             return BuildingType.valueOf(matcher.group(1));
         }
         throw new IllegalStateException("Invalid BUILDING_COMPLETE payload: " + payload);
+    }
+
+    private static String sanitizeForLog(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replaceAll("[\\r\\n\\t]", " ");
     }
 
     private PlanetSnapshot buildSnapshot(Civilization civ, Planet planet, Instant now) {
