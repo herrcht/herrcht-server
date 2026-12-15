@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-clear-legacy-sessions-after-auth-refactor
+      author: herrcht
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: spring_session
+      changes:
+        - delete:
+            tableName: spring_session

@@ -23,6 +23,7 @@ public class AuthenticatedUser implements UserDetails, AuthenticatedActor {
     private final String roleCode;
     private final Set<Permission> permissions;
     private final List<GrantedAuthority> authorities;
+    private static final long serialVersionUID = 1L;
 
     public AuthenticatedUser(User entity) {
         this.id = entity.getId();
