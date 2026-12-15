@@ -28,19 +28,20 @@ class CustomUserDetailsServiceTest {
     private CustomUserDetailsService userDetailsService;
 
     @Test
-    @DisplayName("Should load AuthenticatedUser when email exists")
-    void shouldLoadUserByEmail() {
+    @DisplayName("Should load AuthenticatedUser when nickname exists")
+    void shouldLoadUserByNickname() {
         UUID id = UUID.randomUUID();
         User entity = User.builder()
                 .id(id)
                 .nickname("Imperador")
                 .email("imperador@herrcht.io")
+                .emailVerified(true)
                 .passwordHash("hashed")
                 .build();
 
-        when(userRepository.findByEmail("imperador@herrcht.io")).thenReturn(Optional.of(entity));
+        when(userRepository.findByNicknameIgnoreCase("IMPERADOR")).thenReturn(Optional.of(entity));
 
-        UserDetails result = userDetailsService.loadUserByUsername("  IMPERADOR@herrcht.io ");
+        UserDetails result = userDetailsService.loadUserByUsername("  IMPERADOR ");
 
         assertNotNull(result);
         assertInstanceOf(AuthenticatedUser.class, result);
@@ -48,16 +49,42 @@ class CustomUserDetailsServiceTest {
         assertEquals(id, authUser.getId());
         assertEquals("Imperador", authUser.getNickname());
         assertEquals("imperador@herrcht.io", authUser.getEmail());
-        assertEquals("imperador@herrcht.io", authUser.getUsername());
+        assertTrue(authUser.isEmailVerified());
+        assertEquals(id.toString(), authUser.getUsername());
         assertEquals("hashed", authUser.getPassword());
     }
 
     @Test
-    @DisplayName("Should throw UsernameNotFoundException when email does not exist")
+    @DisplayName("Should load AuthenticatedUser when account has no email")
+    void shouldLoadUserWithoutEmail() {
+        UUID id = UUID.randomUUID();
+        User entity = User.builder()
+                .id(id)
+                .nickname("Nomade")
+                .email(null)
+                .emailVerified(false)
+                .passwordHash("hashed")
+                .build();
+
+        when(userRepository.findByNicknameIgnoreCase("Nomade")).thenReturn(Optional.of(entity));
+
+        UserDetails result = userDetailsService.loadUserByUsername("Nomade");
+
+        assertNotNull(result);
+        AuthenticatedUser authUser = (AuthenticatedUser) result;
+        assertEquals(id, authUser.getId());
+        assertEquals("Nomade", authUser.getNickname());
+        assertNull(authUser.getEmail());
+        assertFalse(authUser.isEmailVerified());
+        assertEquals(id.toString(), authUser.getUsername());
+    }
+
+    @Test
+    @DisplayName("Should throw UsernameNotFoundException when nickname does not exist")
     void shouldThrowExceptionWhenUserNotFound() {
-        when(userRepository.findByEmail("ghost@herrcht.io")).thenReturn(Optional.empty());
+        when(userRepository.findByNicknameIgnoreCase("GhostPlayer")).thenReturn(Optional.empty());
 
         assertThrows(UsernameNotFoundException.class,
-                () -> userDetailsService.loadUserByUsername("ghost@herrcht.io"));
+                () -> userDetailsService.loadUserByUsername("GhostPlayer"));
     }
 }

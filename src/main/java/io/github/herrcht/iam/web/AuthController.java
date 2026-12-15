@@ -48,8 +48,8 @@ public class AuthController {
                     response.id(), sanitizeForLog(response.nickname()), emailHash, clientIp);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (RuntimeException ex) {
-            log.warn("Security event [ACCOUNT_CREATION_FAILED]: emailHash={}, ip={}, reason={}",
-                    emailHash, clientIp, ex.getClass().getSimpleName());
+            log.warn("Security event [ACCOUNT_CREATION_FAILED]: nickname=\"{}\", emailHash={}, ip={}, reason={}",
+                    sanitizeForLog(request.nickname()), emailHash, clientIp, ex.getClass().getSimpleName());
             throw ex;
         }
     }
@@ -61,18 +61,18 @@ public class AuthController {
             HttpServletResponse httpResponse
     ) {
         String clientIp = httpRequest.getRemoteAddr();
-        String emailHash = hashIdentifier(request.email());
+        String safeNickname = sanitizeForLog(request.nickname());
         try {
             AuthUserResponse response = authService.login(request, httpRequest, httpResponse);
-            log.info("Security event [LOGIN_SUCCESS]: userId={}, emailHash={}, ip={}",
-                    response.id(), emailHash, clientIp);
+            log.info("Security event [LOGIN_SUCCESS]: userId={}, nickname=\"{}\", ip={}",
+                    response.id(), sanitizeForLog(response.nickname()), clientIp);
             return ResponseEntity.ok(response);
         } catch (InvalidCredentialsException ex) {
-            log.warn("Security event [LOGIN_FAILED]: emailHash={}, ip={}", emailHash, clientIp);
+            log.warn("Security event [LOGIN_FAILED]: nickname=\"{}\", ip={}", safeNickname, clientIp);
             throw ex;
         } catch (AccountBannedException ex) {
-            log.warn("Security event [LOGIN_BLOCKED]: emailHash={}, ip={}, code={}",
-                    emailHash, clientIp, ex.getErrorCode().name());
+            log.warn("Security event [LOGIN_BLOCKED]: nickname=\"{}\", ip={}, code={}",
+                    safeNickname, clientIp, ex.getErrorCode().name());
             throw ex;
         }
     }
@@ -114,7 +114,7 @@ public class AuthController {
         HttpSession currentSession = request.getSession(false);
         String currentSessionId = currentSession != null ? currentSession.getId() : null;
 
-        List<SessionResponse> sessions = sessionService.listOwnSessions(user.getEmail(), currentSessionId)
+        List<SessionResponse> sessions = sessionService.listOwnSessions(user.getId(), currentSessionId)
                 .stream()
                 .map(SessionResponse::from)
                 .toList();
@@ -127,7 +127,7 @@ public class AuthController {
             @PathVariable String sessionId,
             HttpServletRequest request
     ) {
-        sessionService.revokeOwnSession(user.getEmail(), sessionId);
+        sessionService.revokeOwnSession(user.getId(), sessionId);
 
         HttpSession currentSession = request.getSession(false);
         if (currentSession != null && currentSession.getId().equals(sessionId)) {
@@ -144,7 +144,7 @@ public class AuthController {
         HttpSession currentSession = request.getSession(false);
         String currentSessionId = currentSession != null ? currentSession.getId() : null;
 
-        int revoked = sessionService.revokeAllOtherOwnSessions(user.getEmail(), currentSessionId);
+        int revoked = sessionService.revokeAllOtherOwnSessions(user.getId(), currentSessionId);
         return ResponseEntity.ok(new RevokedSessionsResponse(revoked));
     }
 
@@ -157,7 +157,7 @@ public class AuthController {
 
     private static String hashIdentifier(String raw) {
         if (raw == null || raw.isBlank()) {
-            return "empty";
+            return "none";
         }
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

@@ -1,7 +1,6 @@
 package io.github.herrcht.iam.service;
 
 import io.github.herrcht.iam.SecurityActorResolver;
-import io.github.herrcht.iam.domain.User;
 import io.github.herrcht.iam.exception.SessionNotFoundException;
 import io.github.herrcht.iam.exception.UserNotFoundException;
 import io.github.herrcht.iam.repository.UserRepository;
@@ -13,12 +12,8 @@ import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,43 +27,44 @@ public class SessionService {
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
-    public List<SessionSummary> listOwnSessions(String userEmail, String currentSessionId) {
-        return listByPrincipalEmail(userEmail, currentSessionId);
+    public List<SessionSummary> listOwnSessions(UUID userId, String currentSessionId) {
+        return listByPrincipalId(userId, currentSessionId);
     }
 
     @Transactional(readOnly = true)
     public List<SessionSummary> listUserSessions(UUID targetUserId) {
-        User target = userRepository.findById(targetUserId)
-                .orElseThrow(UserNotFoundException::new);
-        return listByPrincipalEmail(target.getEmail(), null);
+        if (!userRepository.existsById(targetUserId)) {
+            throw new UserNotFoundException();
+        }
+        return listByPrincipalId(targetUserId, null);
     }
 
-    public void revokeOwnSession(String userEmail, String targetSessionId) {
+    public void revokeOwnSession(UUID userId, String targetSessionId) {
         FindByIndexNameSessionRepository<? extends Session> repo = sessionRepositoryProvider.getIfAvailable();
         if (repo == null) {
             log.warn("Iam audit [SESSION_STORE_UNAVAILABLE]: actor={}, operation=revokeOwnSession",
                     SecurityActorResolver.currentActor());
             throw new SessionNotFoundException();
         }
-        Map<String, ? extends Session> sessions = repo.findByPrincipalName(userEmail.trim().toLowerCase());
+        Map<String, ? extends Session> sessions = repo.findByPrincipalName(userId.toString());
         if (!sessions.containsKey(targetSessionId)) {
-            log.warn("Iam audit [SESSION_REVOKE_REJECTED]: actor={}, principalRef={}, sessionPrefix={}, reason=SESSION_NOT_FOUND",
-                    SecurityActorResolver.currentActor(), principalReference(userEmail), sessionPrefix(targetSessionId));
+            log.warn("Iam audit [SESSION_REVOKE_REJECTED]: actor={}, userId={}, sessionPrefix={}, reason=SESSION_NOT_FOUND",
+                    SecurityActorResolver.currentActor(), userId, sessionPrefix(targetSessionId));
             throw new SessionNotFoundException();
         }
         repo.deleteById(targetSessionId);
-        log.info("Iam audit [SESSION_REVOKED]: actor={}, principalRef={}, sessionPrefix={}, scope=single",
-                SecurityActorResolver.currentActor(), principalReference(userEmail), sessionPrefix(targetSessionId));
+        log.info("Iam audit [SESSION_REVOKED]: actor={}, userId={}, sessionPrefix={}, scope=single",
+                SecurityActorResolver.currentActor(), userId, sessionPrefix(targetSessionId));
     }
 
-    public int revokeAllOtherOwnSessions(String userEmail, String currentSessionId) {
+    public int revokeAllOtherOwnSessions(UUID userId, String currentSessionId) {
         FindByIndexNameSessionRepository<? extends Session> repo = sessionRepositoryProvider.getIfAvailable();
         if (repo == null) {
             log.warn("Iam audit [SESSION_STORE_UNAVAILABLE]: actor={}, operation=revokeAllOtherOwnSessions",
                     SecurityActorResolver.currentActor());
             return 0;
         }
-        Map<String, ? extends Session> sessions = repo.findByPrincipalName(userEmail.trim().toLowerCase());
+        Map<String, ? extends Session> sessions = repo.findByPrincipalName(userId.toString());
         int revoked = 0;
         for (String sessionId : sessions.keySet()) {
             if (!sessionId.equals(currentSessionId)) {
@@ -76,49 +72,36 @@ public class SessionService {
                 revoked++;
             }
         }
-        log.info("Iam audit [SESSIONS_REVOKED]: actor={}, principalRef={}, scope=other, count={}",
-                SecurityActorResolver.currentActor(), principalReference(userEmail), revoked);
+        log.info("Iam audit [SESSIONS_REVOKED]: actor={}, userId={}, scope=other, count={}",
+                SecurityActorResolver.currentActor(), userId, revoked);
         return revoked;
     }
 
     @Transactional(readOnly = true)
     public int revokeAllUserSessions(UUID targetUserId) {
-        User target = userRepository.findById(targetUserId)
-                .orElseThrow(UserNotFoundException::new);
-        return revokeAllByPrincipalEmail(target.getEmail(), targetUserId, "ADMIN_OR_SHELL_REVOKE");
+        if (!userRepository.existsById(targetUserId)) {
+            throw new UserNotFoundException();
+        }
+        return revokeAllByUserId(targetUserId, "ADMIN_OR_SHELL_REVOKE");
     }
 
-    public int revokeAllByPrincipalEmail(String email) {
-        return revokeAllByPrincipalEmail(email, null, "SYSTEM_POLICY");
-    }
-
-    public int revokeAllByPrincipalEmail(String email, UUID targetUserId, String reason) {
+    public int revokeAllByUserId(UUID targetUserId, String reason) {
         FindByIndexNameSessionRepository<? extends Session> repo = sessionRepositoryProvider.getIfAvailable();
         if (repo == null) {
-            log.warn("Iam audit [SESSION_STORE_UNAVAILABLE]: actor={}, targetUserId={}, operation=revokeAllByPrincipalEmail",
+            log.warn("Iam audit [SESSION_STORE_UNAVAILABLE]: actor={}, targetUserId={}, operation=revokeAllByUserId",
                     SecurityActorResolver.currentActor(), targetUserId);
             return 0;
         }
-        Map<String, ? extends Session> sessions = repo.findByPrincipalName(email.trim().toLowerCase());
+        Map<String, ? extends Session> sessions = repo.findByPrincipalName(targetUserId.toString());
         int count = sessions.size();
         for (String sessionId : sessions.keySet()) {
             repo.deleteById(sessionId);
         }
         if (count > 0) {
-            log.info("Iam audit [SESSIONS_REVOKED]: actor={}, targetUserId={}, principalRef={}, reason={}, scope=all, count={}",
-                    SecurityActorResolver.currentActor(), targetUserId, principalReference(email), reason, count);
+            log.info("Iam audit [SESSIONS_REVOKED]: actor={}, targetUserId={}, reason={}, scope=all, count={}",
+                    SecurityActorResolver.currentActor(), targetUserId, reason, count);
         }
         return count;
-    }
-
-    private static String principalReference(String email) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(email.trim().toLowerCase().getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash, 0, 6);
-        } catch (NoSuchAlgorithmException ex) {
-            return Integer.toHexString(email.trim().toLowerCase().hashCode());
-        }
     }
 
     private static String sessionPrefix(String sessionId) {
@@ -128,12 +111,12 @@ public class SessionService {
         return sessionId.length() <= 8 ? sessionId : sessionId.substring(0, 8) + "...";
     }
 
-    private List<SessionSummary> listByPrincipalEmail(String email, String currentSessionId) {
+    private List<SessionSummary> listByPrincipalId(UUID userId, String currentSessionId) {
         FindByIndexNameSessionRepository<? extends Session> repo = sessionRepositoryProvider.getIfAvailable();
         if (repo == null) {
             return List.of();
         }
-        Map<String, ? extends Session> sessions = repo.findByPrincipalName(email.trim().toLowerCase());
+        Map<String, ? extends Session> sessions = repo.findByPrincipalName(userId.toString());
         return sessions.values().stream()
                 .filter(session -> !session.isExpired())
                 .map(session -> new SessionSummary(

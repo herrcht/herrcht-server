@@ -67,7 +67,7 @@ class UserProfileAndSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "email": "scout@herrcht.io",
+                                  "nickname": "ScoutOne",
                                   "password": "Secret123!"
                                 }
                                 """))
@@ -101,7 +101,7 @@ class UserProfileAndSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "email": "admiral@herrcht.io",
+                                  "nickname": "GrandAdmiral",
                                   "password": "Secret123!"
                                 }
                                 """))

@@ -78,7 +78,7 @@ class AuthSessionIntegrationTest {
         // 4. Invalid login returns RFC 9457 401
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new LoginRequest("imp@herrcht.io", "wrongPass"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("Imperador", "wrongPass"))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
@@ -86,7 +86,7 @@ class AuthSessionIntegrationTest {
         // 5. Valid login emits X-Auth-Token
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new LoginRequest("imp@herrcht.io", "senhaForte123"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest("Imperador", "senhaForte123"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nickname").value("Imperador"))
                 .andReturn();

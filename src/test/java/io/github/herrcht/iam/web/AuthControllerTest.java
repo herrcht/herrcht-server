@@ -49,10 +49,10 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("Should return 201 Created on registration")
+    @DisplayName("Should return 201 Created on registration with optional email")
     void shouldRegisterUser() {
         var request = new RegisterRequest("Imperador", "imp@herrcht.io", "secret123");
-        var expected = new AuthUserResponse(UUID.randomUUID(), "Imperador", "imp@herrcht.io");
+        var expected = new AuthUserResponse(UUID.randomUUID(), "Imperador", "imp@herrcht.io", false);
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);
         when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
         when(authService.register(request)).thenReturn(expected);
@@ -64,15 +64,32 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("Should delegate login to AuthService and return 200 OK")
+    @DisplayName("Should return 201 Created on registration without email")
+    void shouldRegisterUserWithoutEmail() {
+        var request = new RegisterRequest("Imperador", null, "secret123");
+        var expected = new AuthUserResponse(UUID.randomUUID(), "Imperador", null, false);
+        HttpServletRequest httpRequest = mock(HttpServletRequest.class);
+        when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(authService.register(request)).thenReturn(expected);
+
+        ResponseEntity<AuthUserResponse> response = authController.register(request, httpRequest);
+
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertNull(response.getBody().email());
+        assertFalse(response.getBody().emailVerified());
+    }
+
+    @Test
+    @DisplayName("Should delegate login by nickname to AuthService and return 200 OK")
     void shouldLoginAndReturnAuthenticatedUser() {
-        var request = new LoginRequest("IMP@Herrcht.IO", "secret123");
+        var request = new LoginRequest("Imperador", "secret123");
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);
         HttpServletResponse httpResponse = mock(HttpServletResponse.class);
         when(httpRequest.getRemoteAddr()).thenReturn("203.0.113.10");
 
         UUID userId = UUID.randomUUID();
-        var expected = new AuthUserResponse(userId, "Imperador", "imp@herrcht.io");
+        var expected = new AuthUserResponse(userId, "Imperador", "imp@herrcht.io", true);
         when(authService.login(request, httpRequest, httpResponse)).thenReturn(expected);
 
         ResponseEntity<AuthUserResponse> response = authController.login(request, httpRequest, httpResponse);
@@ -82,6 +99,7 @@ class AuthControllerTest {
         assertEquals(userId, response.getBody().id());
         assertEquals("Imperador", response.getBody().nickname());
         assertEquals("imp@herrcht.io", response.getBody().email());
+        assertTrue(response.getBody().emailVerified());
 
         verify(authService).login(request, httpRequest, httpResponse);
     }
@@ -89,7 +107,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("Should propagate InvalidCredentialsException when login fails")
     void shouldThrowInvalidCredentialsOnLoginFailure() {
-        var request = new LoginRequest("imp@herrcht.io", "wrong");
+        var request = new LoginRequest("Imperador", "wrong");
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);
         HttpServletResponse httpResponse = mock(HttpServletResponse.class);
         when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
@@ -104,7 +122,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("Should propagate AccountBannedException when user is suspended or banned")
     void shouldThrowAccountBannedWhenUserIsBanned() {
-        var request = new LoginRequest("banned@herrcht.io", "secret123");
+        var request = new LoginRequest("BannedPlayer", "secret123");
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);
         HttpServletResponse httpResponse = mock(HttpServletResponse.class);
         when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");

@@ -89,7 +89,7 @@ public class AdminCommandExecutor {
         Map<String, String> sanitized = new LinkedHashMap<>();
         options.forEach((key, value) -> {
             String lowerKey = key.toLowerCase(Locale.ROOT);
-            if (lowerKey.contains("password") || lowerKey.contains("token") || lowerKey.contains("secret")) {
+            if (lowerKey.contains("password") || lowerKey.contains("token") || lowerKey.contains("secret") || lowerKey.contains("email")) {
                 sanitized.put(key, "***");
             } else {
                 sanitized.put(key, value);
@@ -118,14 +118,14 @@ public class AdminCommandExecutor {
                 );
             }
             case "get" -> {
-                UUID userId = resolveUserId(requireArg(args, 0, "user get <email|userId>"));
+                UUID userId = resolveUserId(requireArg(args, 0, "user get <nickname|userId>"));
                 UserProfileResponse profile = userService.getUser(userId);
                 yield AdminCommandResult.ok("User details retrieved.", profile);
             }
             case "create" -> {
-                String nickname = requireOption(options, "nickname", "user create --nickname <nick> --email <email> --password <pass> [--role <code|id>]");
-                String email = requireOption(options, "email", "user create --nickname <nick> --email <email> --password <pass> [--role <code|id>]");
-                String password = requireOption(options, "password", "user create --nickname <nick> --email <email> --password <pass> [--role <code|id>]");
+                String nickname = requireOption(options, "nickname", "user create --nickname <nick> --password <pass> [--email <email>] [--role <code|id>]");
+                String password = requireOption(options, "password", "user create --nickname <nick> --password <pass> [--email <email>] [--role <code|id>]");
+                String email = options.get("email");
                 validateNicknameAndPassword(nickname, password);
 
                 UUID roleId = options.containsKey("role") ? resolveRoleId(options.get("role")) : null;
@@ -134,7 +134,7 @@ public class AdminCommandExecutor {
             }
             case "role" -> {
                 if (args.size() < 2) {
-                    throw new IllegalArgumentException("Usage: user role <email|userId> <roleCode|roleId|NONE>");
+                    throw new IllegalArgumentException("Usage: user role <nickname|userId> <roleCode|roleId|NONE>");
                 }
                 UUID userId = resolveUserId(args.get(0));
                 String roleTarget = args.get(1).trim();
@@ -148,7 +148,7 @@ public class AdminCommandExecutor {
             }
             case "rename" -> {
                 if (args.size() < 2) {
-                    throw new IllegalArgumentException("Usage: user rename <email|userId> <newNickname>");
+                    throw new IllegalArgumentException("Usage: user rename <nickname|userId> <newNickname>");
                 }
                 UUID userId = resolveUserId(args.get(0));
                 String newNickname = args.get(1);
@@ -159,7 +159,7 @@ public class AdminCommandExecutor {
             }
             case "reset-password" -> {
                 if (args.size() < 2) {
-                    throw new IllegalArgumentException("Usage: user reset-password <email|userId> <newPassword>");
+                    throw new IllegalArgumentException("Usage: user reset-password <nickname|userId> <newPassword>");
                 }
                 UUID userId = resolveUserId(args.get(0));
                 String newPassword = args.get(1);
@@ -169,7 +169,7 @@ public class AdminCommandExecutor {
                 yield AdminCommandResult.ok("Password reset successfully (active sessions revoked).", null);
             }
             case "delete" -> {
-                UUID userId = resolveUserId(requireArg(args, 0, "user delete <email|userId>"));
+                UUID userId = resolveUserId(requireArg(args, 0, "user delete <nickname|userId>"));
                 userService.deleteUser(userId);
                 yield AdminCommandResult.ok("User account deleted and active sessions revoked.", null);
             }
@@ -246,18 +246,17 @@ public class AdminCommandExecutor {
     private AdminCommandResult executeSessionCommand(String action, List<String> args, Map<String, String> options) {
         return switch (action) {
             case "list" -> {
-                UUID userId = resolveUserId(requireArg(args, 0, "session list <email|userId>"));
+                UUID userId = resolveUserId(requireArg(args, 0, "session list <nickname|userId>"));
                 List<SessionResponse> sessions = sessionService.listUserSessions(userId).stream()
                         .map(SessionResponse::from)
                         .toList();
                 yield AdminCommandResult.ok("Found " + sessions.size() + " active session(s).", sessions);
             }
             case "revoke" -> {
-                UUID userId = resolveUserId(requireArg(args, 0, "session revoke <email|userId> [--session <sessionId>]"));
+                UUID userId = resolveUserId(requireArg(args, 0, "session revoke <nickname|userId> [--session <sessionId>]"));
                 String specificSessionId = options.get("session");
                 if (specificSessionId != null && !specificSessionId.isBlank()) {
-                    User target = userRepository.findById(userId).orElseThrow(UserNotFoundException::new);
-                    sessionService.revokeOwnSession(target.getEmail(), specificSessionId.trim());
+                    sessionService.revokeOwnSession(userId, specificSessionId.trim());
                     yield AdminCommandResult.ok("Session " + specificSessionId.trim() + " revoked.", Map.of("revokedCount", 1));
                 }
                 int revokedCount = sessionService.revokeAllUserSessions(userId);
@@ -278,7 +277,7 @@ public class AdminCommandExecutor {
         try {
             return UUID.fromString(trimmed);
         } catch (IllegalArgumentException ignored) {
-            return userRepository.findByEmail(trimmed.toLowerCase(Locale.ROOT))
+            return userRepository.findByNicknameIgnoreCase(trimmed)
                     .map(User::getId)
                     .orElseThrow(UserNotFoundException::new);
         }

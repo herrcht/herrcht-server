@@ -80,8 +80,8 @@ class IamRbacAndAdminIntegrationTest {
                 .passwordHash(passwordEncoder.encode("StrongPilotPass123!"))
                 .build());
 
-        adminToken = loginAndGetToken("admin@herrcht.io", "StrongAdminPass123!");
-        playerToken = loginAndGetToken("pilot@herrcht.io", "StrongPilotPass123!");
+        adminToken = loginAndGetToken("SupremeAdmin", "StrongAdminPass123!");
+        playerToken = loginAndGetToken("RegularPilot", "StrongPilotPass123!");
     }
 
     @AfterEach
@@ -100,15 +100,15 @@ class IamRbacAndAdminIntegrationTest {
                 .forEach(roleRepository::delete);
     }
 
-    private String loginAndGetToken(String email, String password) throws Exception {
+    private String loginAndGetToken(String nickname, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "email": "%s",
+                                  "nickname": "%s",
                                   "password": "%s"
                                 }
-                                """.formatted(email, password)))
+                                """.formatted(nickname, password)))
                 .andExpect(status().isOk())
                 .andReturn();
         return result.getResponse().getHeader("X-Auth-Token");
@@ -236,7 +236,7 @@ class IamRbacAndAdminIntegrationTest {
 
     @Test
     void userShouldListAndRevokeOwnOtherSessions() throws Exception {
-        String secondDeviceToken = loginAndGetToken("pilot@herrcht.io", "StrongPilotPass123!");
+        String secondDeviceToken = loginAndGetToken("RegularPilot", "StrongPilotPass123!");
 
         mockMvc.perform(get("/api/auth/sessions")
                         .header("X-Auth-Token", secondDeviceToken))

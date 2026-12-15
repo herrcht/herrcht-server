@@ -82,9 +82,11 @@ public class UserService {
     @Transactional
     public UserProfileResponse createUser(String nickname, String email, String rawPassword, UUID roleId) {
         String normalizedNickname = nickname.trim();
-        String normalizedEmail = email.trim().toLowerCase();
+        String normalizedEmail = (email == null || email.trim().isEmpty())
+                ? null
+                : email.trim().toLowerCase(java.util.Locale.ROOT);
 
-        if (userRepository.existsByEmail(normalizedEmail)) {
+        if (normalizedEmail != null && userRepository.existsByEmail(normalizedEmail)) {
             log.warn("Iam audit [USER_CREATE_REJECTED]: actor={}, reason=EMAIL_ALREADY_IN_USE",
                     SecurityActorResolver.currentActor());
             throw new EmailAlreadyInUseException();
@@ -100,6 +102,7 @@ public class UserService {
         User user = User.builder()
                 .nickname(normalizedNickname)
                 .email(normalizedEmail)
+                .emailVerified(false)
                 .passwordHash(passwordEncoder.encode(rawPassword))
                 .role(resolvedRole)
                 .build();
@@ -121,7 +124,7 @@ public class UserService {
         User saved = userRepository.save(user);
 
         // Revoga sessões ativas para que novas permissões/restrições entrem em vigor imediatamente
-        sessionService.revokeAllByPrincipalEmail(saved.getEmail(), saved.getId(), "ROLE_CHANGED");
+        sessionService.revokeAllByUserId(saved.getId(), "ROLE_CHANGED");
         log.info("Iam audit [USER_ROLE_ASSIGNED]: actor={}, targetUserId={}, fromRole={}, toRole={}",
                 SecurityActorResolver.currentActor(), saved.getId(), previousRole, resolvedRole == null ? "PLAYER" : resolvedRole.getCode());
 
@@ -151,7 +154,7 @@ public class UserService {
         userRepository.save(user);
 
         // Derruba sessões ativas comprometidas/antigas após reset de senha
-        sessionService.revokeAllByPrincipalEmail(user.getEmail(), user.getId(), "ADMIN_PASSWORD_RESET");
+        sessionService.revokeAllByUserId(user.getId(), "ADMIN_PASSWORD_RESET");
         log.info("Iam audit [USER_PASSWORD_RESET]: actor={}, targetUserId={}",
                 SecurityActorResolver.currentActor(), user.getId());
     }
@@ -173,7 +176,7 @@ public class UserService {
         String email = user.getEmail();
         String deletedNickname = sanitizeForLog(user.getNickname());
         userRepository.delete(user);
-        sessionService.revokeAllByPrincipalEmail(email, targetUserId, "ACCOUNT_DELETED");
+        sessionService.revokeAllByUserId(targetUserId, "ACCOUNT_DELETED");
         log.info("Iam audit [USER_DELETED]: actor={}, targetUserId={}, nickname=\"{}\"",
                 SecurityActorResolver.currentActor(), targetUserId, deletedNickname);
     }

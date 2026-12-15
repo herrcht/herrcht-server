@@ -11,14 +11,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.core.ResolvableType;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.MapSession;
 import org.springframework.session.Session;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -39,6 +38,7 @@ class SessionServiceTest {
     private SessionService sessionService;
 
     @BeforeEach
+    @SuppressWarnings({"unchecked", "rawtypes"})
     void setUp() {
         lenient().when(sessionRepositoryProvider.getIfAvailable())
                 .thenReturn((FindByIndexNameSessionRepository) sessionRepository);
@@ -47,16 +47,17 @@ class SessionServiceTest {
     @Test
     @DisplayName("Should list own active sessions marking current session")
     void shouldListOwnSessions() {
+        UUID userId = UUID.randomUUID();
         MapSession current = new MapSession("sess-1");
         current.setLastAccessedTime(Instant.now());
 
         MapSession older = new MapSession("sess-2");
         older.setLastAccessedTime(Instant.now().minusSeconds(600));
 
-        when(sessionRepository.findByPrincipalName("pilot@herrcht.io"))
+        when(sessionRepository.findByPrincipalName(userId.toString()))
                 .thenReturn(Map.of("sess-1", current, "sess-2", older));
 
-        var list = sessionService.listOwnSessions("pilot@herrcht.io", "sess-1");
+        var list = sessionService.listOwnSessions(userId, "sess-1");
 
         assertEquals(2, list.size());
         assertEquals("sess-1", list.get(0).sessionId());
@@ -68,25 +69,27 @@ class SessionServiceTest {
     @Test
     @DisplayName("Should throw SessionNotFoundException when revoking session owned by another user")
     void shouldForbidRevokingForeignSession() {
-        when(sessionRepository.findByPrincipalName("pilot@herrcht.io"))
+        UUID userId = UUID.randomUUID();
+        when(sessionRepository.findByPrincipalName(userId.toString()))
                 .thenReturn(Map.of("sess-1", new MapSession("sess-1")));
 
         assertThrows(SessionNotFoundException.class,
-                () -> sessionService.revokeOwnSession("pilot@herrcht.io", "foreign-sess"));
+                () -> sessionService.revokeOwnSession(userId, "foreign-sess"));
         verify(sessionRepository, never()).deleteById(any());
     }
 
     @Test
     @DisplayName("Should revoke all other own sessions preserving current session")
     void shouldRevokeAllOtherOwnSessions() {
-        when(sessionRepository.findByPrincipalName("pilot@herrcht.io"))
+        UUID userId = UUID.randomUUID();
+        when(sessionRepository.findByPrincipalName(userId.toString()))
                 .thenReturn(Map.of(
                         "sess-current", new MapSession("sess-current"),
                         "sess-mobile", new MapSession("sess-mobile"),
                         "sess-old-web", new MapSession("sess-old-web")
                 ));
 
-        int revoked = sessionService.revokeAllOtherOwnSessions("pilot@herrcht.io", "sess-current");
+        int revoked = sessionService.revokeAllOtherOwnSessions(userId, "sess-current");
 
         assertEquals(2, revoked);
         verify(sessionRepository).deleteById("sess-mobile");

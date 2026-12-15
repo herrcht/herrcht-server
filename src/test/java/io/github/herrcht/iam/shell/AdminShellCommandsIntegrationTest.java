@@ -125,7 +125,7 @@ class AdminShellCommandsIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "email": "op@herrcht.io",
+                                  "nickname": "OperatorOne",
                                   "password": "StrongOperatorPass123!"
                                 }
                                 """))
@@ -145,7 +145,7 @@ class AdminShellCommandsIntegrationTest {
                                 {
                                   "resource": "session",
                                   "action": "list",
-                                  "args": ["op@herrcht.io"],
+                                  "args": ["OperatorOne"],
                                   "options": {}
                                 }
                                 """))
@@ -164,7 +164,7 @@ class AdminShellCommandsIntegrationTest {
                                 {
                                   "resource": "user",
                                   "action": "role",
-                                  "args": ["op@herrcht.io", "ADMIN"],
+                                  "args": ["OperatorOne", "ADMIN"],
                                   "options": {}
                                 }
                                 """))
@@ -192,7 +192,7 @@ class AdminShellCommandsIntegrationTest {
                                 {
                                   "resource": "user",
                                   "action": "delete",
-                                  "args": ["op@herrcht.io"],
+                                  "args": ["OperatorOne"],
                                   "options": {}
                                 }
                                 """))
@@ -212,7 +212,7 @@ class AdminShellCommandsIntegrationTest {
                                 {
                                   "resource": "user",
                                   "action": "delete",
-                                  "args": ["op@herrcht.io"],
+                                  "args": ["OperatorOne"],
                                   "options": {}
                                 }
                                 """))

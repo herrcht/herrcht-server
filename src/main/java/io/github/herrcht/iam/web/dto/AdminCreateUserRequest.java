@@ -13,7 +13,6 @@ public record AdminCreateUserRequest(
         @ValidNickname
         String nickname,
 
-        @NotBlank(message = "Email is required.")
         @Email(message = "Invalid email format.")
         @Size(max = 255, message = "Email must not exceed 255 characters.")
         String email,

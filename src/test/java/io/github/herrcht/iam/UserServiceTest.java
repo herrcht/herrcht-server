@@ -204,7 +204,7 @@ class UserServiceTest {
         UserProfileResponse response = userService.assignRole(userId, modRoleId);
 
         assertEquals("MODERATOR", response.role());
-        verify(sessionService).revokeAllByPrincipalEmail("guard@herrcht.io", userId, "ROLE_CHANGED");
+        verify(sessionService).revokeAllByUserId(userId, "ROLE_CHANGED");
     }
 
     @Test
@@ -251,7 +251,7 @@ class UserServiceTest {
 
         assertThrows(AdminUserDeletionForbiddenException.class, () -> userService.deleteUser(adminId));
         verify(userRepository, never()).delete(any());
-        verify(sessionService, never()).revokeAllByPrincipalEmail(any());
+        verify(sessionService, never()).revokeAllByUserId(any(), any());
     }
 
     @Test
@@ -272,6 +272,6 @@ class UserServiceTest {
         userService.deleteUser(userId);
 
         verify(userRepository).delete(regularUser);
-        verify(sessionService).revokeAllByPrincipalEmail("pilotx@herrcht.io", userId, "ACCOUNT_DELETED");
+        verify(sessionService).revokeAllByUserId(userId, "ACCOUNT_DELETED");
     }
 }

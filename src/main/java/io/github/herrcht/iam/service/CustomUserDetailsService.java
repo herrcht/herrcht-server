@@ -17,9 +17,9 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Override
     @Transactional(readOnly = true)
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        String normalizedEmail = email.trim().toLowerCase();
-        return userRepository.findByEmail(normalizedEmail)
+    public UserDetails loadUserByUsername(String nickname) throws UsernameNotFoundException {
+        String normalizedNickname = nickname.trim();
+        return userRepository.findByNicknameIgnoreCase(normalizedNickname)
                 .map(AuthenticatedUser::new)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }

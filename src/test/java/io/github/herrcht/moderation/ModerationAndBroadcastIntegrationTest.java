@@ -75,12 +75,12 @@ class ModerationAndBroadcastIntegrationTest {
                 .forEach(roleRepository::delete);
     }
 
-    private String loginAndGetToken(String email, String password) throws Exception {
+    private String loginAndGetToken(String nickname, String password) throws Exception {
         MvcResult res = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"%s","password":"%s"}
-                                """.formatted(email, password)))
+                                {"nickname":"%s","password":"%s"}
+                                """.formatted(nickname, password)))
                 .andExpect(status().isOk())
                 .andReturn();
         return res.getResponse().getHeader("X-Auth-Token");
@@ -118,9 +118,9 @@ class ModerationAndBroadcastIntegrationTest {
                 .passwordHash(passwordEncoder.encode("StrongPass123!"))
                 .build());
 
-        String modToken = loginAndGetToken("mod@herrcht.io", "StrongPass123!");
-        String reporterToken = loginAndGetToken("reporter@herrcht.io", "StrongPass123!");
-        String toxicToken = loginAndGetToken("toxic@herrcht.io", "StrongPass123!");
+        String modToken = loginAndGetToken("StaffMod", "StrongPass123!");
+        String reporterToken = loginAndGetToken("ReporterPilot", "StrongPass123!");
+        String toxicToken = loginAndGetToken("ToxicPilot", "StrongPass123!");
 
         // 1. Jogador comum não pode acessar endpoints de staff (403)
         mockMvc.perform(get("/api/moderation/staff/reports")
@@ -224,7 +224,7 @@ class ModerationAndBroadcastIntegrationTest {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"toxic@herrcht.io","password":"StrongPass123!"}
+                                {"nickname":"ToxicPilot","password":"StrongPass123!"}
                                 """))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_BANNED"));
@@ -239,7 +239,7 @@ class ModerationAndBroadcastIntegrationTest {
                 .passwordHash(passwordEncoder.encode("StrongPass123!"))
                 .build());
 
-        String alphaToken = loginAndGetToken("alpha@herrcht.io", "StrongPass123!");
+        String alphaToken = loginAndGetToken("AlphaOne", "StrongPass123!");
 
         // 1. Troca nickname de AlphaOne para AlphaPrime -> sucesso e AlphaOne entra em quarentena
         mockMvc.perform(patch("/api/auth/me/nickname")

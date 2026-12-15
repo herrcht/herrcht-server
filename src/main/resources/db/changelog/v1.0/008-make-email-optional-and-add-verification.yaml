@@ -1,0 +1,33 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-make-email-optional-and-add-verification
+      author: herrcht
+      changes:
+        - dropNotNullConstraint:
+            tableName: users
+            columnName: email
+            columnDataType: varchar(255)
+
+        - addColumn:
+            tableName: users
+            columns:
+              - column:
+                  name: email_verified
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: email_verified_at
+                  type: timestamp with time zone
+
+        - update:
+            tableName: users
+            columns:
+              - column:
+                  name: email_verified
+                  valueBoolean: true
+              - column:
+                  name: email_verified_at
+                  valueComputed: CURRENT_TIMESTAMP
+            where: email IS NOT NULL

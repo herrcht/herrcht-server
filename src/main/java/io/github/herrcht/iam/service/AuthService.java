@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -44,9 +45,9 @@ public class AuthService {
             throw new RegistrationDisabledException();
         }
         String normalizedNickname = request.nickname().trim();
-        String normalizedEmail = request.email().trim().toLowerCase();
+        String normalizedEmail = normalizeOptionalEmail(request.email());
 
-        if (userRepository.existsByEmail(normalizedEmail)) {
+        if (normalizedEmail != null && userRepository.existsByEmail(normalizedEmail)) {
             throw new EmailAlreadyInUseException();
         }
 
@@ -64,11 +65,12 @@ public class AuthService {
         User user = User.builder()
                 .nickname(normalizedNickname)
                 .email(normalizedEmail)
+                .emailVerified(false)
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .build();
 
         User saved = userRepository.save(user);
-        return new AuthUserResponse(saved.getId(), saved.getNickname(), saved.getEmail());
+        return new AuthUserResponse(saved.getId(), saved.getNickname(), saved.getEmail(), saved.isEmailVerified());
     }
 
     public AuthUserResponse login(
@@ -76,11 +78,11 @@ public class AuthService {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
-        String normalizedEmail = request.email().trim().toLowerCase();
+        String normalizedNickname = request.nickname().trim();
         Authentication authentication;
         try {
             authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
+                    new UsernamePasswordAuthenticationToken(normalizedNickname, request.password())
             );
         } catch (AuthenticationException ex) {
             throw new InvalidCredentialsException();
@@ -99,6 +101,19 @@ public class AuthService {
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, httpRequest, httpResponse);
 
-        return new AuthUserResponse(principal.getId(), principal.getNickname(), principal.getEmail());
+        return new AuthUserResponse(
+                principal.getId(),
+                principal.getNickname(),
+                principal.getEmail(),
+                principal.isEmailVerified()
+        );
+    }
+
+    private static String normalizeOptionalEmail(String rawEmail) {
+        if (rawEmail == null) {
+            return null;
+        }
+        String trimmed = rawEmail.trim().toLowerCase(Locale.ROOT);
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

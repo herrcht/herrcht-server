@@ -67,7 +67,7 @@ class ChatWebSocketIntegrationTest {
         ResponseEntity<Void> loginResponse = restClient.post()
                 .uri(baseUrl + "/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("email", email, "password", password))
+                .body(Map.of("nickname", nickname, "password", password))
                 .retrieve()
                 .toBodilessEntity();
 

@@ -292,20 +292,20 @@ public final class HerrchtShellRunner {
                 Commands:
                   status                                              Check ONLINE (Management API) or OFFLINE (direct DB)
                   user list [--query <text>] [--page <n>] [--size <n>]
-                  user get <email|userId>
-                  user create --nickname <nick> --email <email> --password <pass> [--role <code|id>]
-                  user role <email|userId> <PLAYER|MODERATOR|ADMIN|CUSTOM|NONE>
-                  user rename <email|userId> <newNickname>
-                  user reset-password <email|userId> <newPassword>
-                  user delete <email|userId>
+                  user get <nickname|userId>
+                  user create --nickname <nick> --password <pass> [--email <email>] [--role <code|id>]
+                  user role <nickname|userId> <PLAYER|MODERATOR|ADMIN|CUSTOM|NONE>
+                  user rename <nickname|userId> <newNickname>
+                  user reset-password <nickname|userId> <newPassword>
+                  user delete <nickname|userId>
                   role list
                   role get <roleCode|roleId>
                   role permissions
                   role create --code <CODE> --name <Name> [--description <desc>] [--priority <n>] [--permissions <P1,P2>]
                   role update <roleCode|roleId> [--name <Name>] [--description <desc>] [--priority <n>] [--permissions <P1,P2>]
                   role delete <roleCode|roleId>
-                  session list <email|userId>
-                  session revoke <email|userId> [--session <sessionId>]
+                  session list <nickname|userId>
+                  session revoke <nickname|userId> [--session <sessionId>]
                 """);
     }
 }

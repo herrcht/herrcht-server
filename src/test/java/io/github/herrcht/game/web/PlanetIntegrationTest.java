@@ -101,7 +101,7 @@ class PlanetIntegrationTest {
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new LoginRequest("arch@herrcht.io", "senhaForte123"))))
+                                new LoginRequest("Arquiteto", "senhaForte123"))))
                 .andExpect(status().isOk())
                 .andReturn();
 

@@ -18,6 +18,7 @@ public class AuthenticatedUser implements UserDetails, AuthenticatedActor {
     private final UUID id;
     private final String nickname;
     private final String email;
+    private final boolean emailVerified;
     private final String password;
     private final String roleCode;
     private final Set<Permission> permissions;
@@ -27,6 +28,7 @@ public class AuthenticatedUser implements UserDetails, AuthenticatedActor {
         this.id = entity.getId();
         this.nickname = entity.getNickname();
         this.email = entity.getEmail();
+        this.emailVerified = entity.isEmailVerified();
         this.password = entity.getPasswordHash();
 
         Role role = entity.getRole();
@@ -53,7 +55,7 @@ public class AuthenticatedUser implements UserDetails, AuthenticatedActor {
 
     @Override
     public String getUsername() {
-        return email;
+        return id.toString();
     }
 
     @Override

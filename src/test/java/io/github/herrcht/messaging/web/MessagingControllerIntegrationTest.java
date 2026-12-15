@@ -93,10 +93,10 @@ class MessagingControllerIntegrationTest {
 
         String loginPayload = """
                 {
-                  "email": "%s",
+                  "nickname": "%s",
                   "password": "%s"
                 }
-                """.formatted(email, password);
+                """.formatted(nickname, password);
 
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -131,16 +131,16 @@ class MessagingControllerIntegrationTest {
                         .content(registerPayload))
                 .andExpect(status().isCreated());
 
-        User modUser = userRepository.findByEmail(email).orElseThrow();
+        User modUser = userRepository.findByNicknameIgnoreCase(nickname).orElseThrow();
         modUser.setRole(modRole);
         userRepository.save(modUser);
 
         String loginPayload = """
                 {
-                  "email": "%s",
+                  "nickname": "%s",
                   "password": "%s"
                 }
-                """.formatted(email, password);
+                """.formatted(nickname, password);
 
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -151,15 +151,15 @@ class MessagingControllerIntegrationTest {
         return loginResult.getResponse().getHeader("X-Auth-Token");
     }
 
-    private UUID createSanctionForEmail(
-            String targetEmail,
-            String moderatorEmail,
+    private UUID createSanctionForNickname(
+            String targetNickname,
+            String moderatorNickname,
             SanctionType type,
             Integer durationMinutes,
             String reason
     ) {
-        User target = userRepository.findByEmail(targetEmail).orElseThrow();
-        User moderator = userRepository.findByEmail(moderatorEmail).orElseThrow();
+        User target = userRepository.findByNicknameIgnoreCase(targetNickname).orElseThrow();
+        User moderator = userRepository.findByNicknameIgnoreCase(moderatorNickname).orElseThrow();
         Instant now = Instant.now();
         Instant expiresAt = durationMinutes != null ? now.plusSeconds(durationMinutes * 60L) : null;
 
@@ -274,9 +274,9 @@ class MessagingControllerIntegrationTest {
         String playerToken = registerAndLogin("player@herrcht.test", "SanctionedPlayer", "StrongPass123!");
         String modToken = createStaffUserAndLogin("mod@herrcht.test", "ModGuardian", "StrongPass123!");
 
-        UUID sanctionId = createSanctionForEmail(
-                "player@herrcht.test",
-                "mod@herrcht.test",
+        UUID sanctionId = createSanctionForNickname(
+                "SanctionedPlayer",
+                "ModGuardian",
                 SanctionType.CHAT_MUTE,
                 60,
                 "Spamming global chat"
@@ -381,9 +381,9 @@ class MessagingControllerIntegrationTest {
                 .andExpect(jsonPath("$.code").value("MESSAGE_THREAD_ACCESS_DENIED"));
 
         // 2. Sanção pertence apenas a VictimPlayer
-        UUID victimSanctionId = createSanctionForEmail(
-                "victim@herrcht.test",
-                "mod2@herrcht.test",
+        UUID victimSanctionId = createSanctionForNickname(
+                "VictimPlayer",
+                "ModGuardian2",
                 SanctionType.WARNING,
                 null,
                 "Off-topic behavior"
@@ -412,9 +412,9 @@ class MessagingControllerIntegrationTest {
         String playerToken = registerAndLogin("dedup@herrcht.test", "DedupPlayer", "StrongPass123!");
         String modToken = createStaffUserAndLogin("mod3@herrcht.test", "ModGuardian3", "StrongPass123!");
 
-        UUID sanctionId = createSanctionForEmail(
-                "dedup@herrcht.test",
-                "mod3@herrcht.test",
+        UUID sanctionId = createSanctionForNickname(
+                "DedupPlayer",
+                "ModGuardian3",
                 SanctionType.WARNING,
                 null,
                 "Rule violation test"
