@@ -3,12 +3,14 @@ package io.github.herrcht.iam.service;
 import io.github.herrcht.iam.AuthenticatedUser;
 import io.github.herrcht.iam.domain.User;
 import io.github.herrcht.iam.exception.*;
+import io.github.herrcht.iam.repository.AccountSecurityTokenRepository;
 import io.github.herrcht.iam.repository.UserNicknameHistoryRepository;
 import io.github.herrcht.iam.repository.UserRepository;
 import io.github.herrcht.iam.web.dto.AuthUserResponse;
 import io.github.herrcht.iam.web.dto.LoginRequest;
 import io.github.herrcht.iam.web.dto.RegisterRequest;
 import io.github.herrcht.moderation.ModerationEnforcementPort;
+import io.github.herrcht.shared.config.AccountTokensProperties;
 import io.github.herrcht.shared.config.ServerProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -38,6 +40,8 @@ public class AuthService {
     private final SecurityContextRepository securityContextRepository;
     private final ModerationEnforcementPort moderationEnforcementPort;
     private final UserNicknameHistoryRepository nicknameHistoryRepository;
+    private final AccountSecurityTokenRepository tokenRepository;
+    private final AccountEmailService accountEmailService;
 
     @Transactional
     public AuthUserResponse register(RegisterRequest request) {
@@ -47,8 +51,22 @@ public class AuthService {
         String normalizedNickname = request.nickname().trim();
         String normalizedEmail = normalizeOptionalEmail(request.email());
 
-        if (normalizedEmail != null && userRepository.existsByEmail(normalizedEmail)) {
-            throw new EmailAlreadyInUseException();
+        if (normalizedEmail != null) {
+            userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresent(existing -> {
+                if (existing.isEmailVerified()) {
+                    throw new EmailAlreadyInUseException();
+                }
+                // Vínculo fraco em outra conta: libera para o novo cadastro
+                tokenRepository.invalidateAllActiveForUserAndPurpose(
+                        existing.getId(),
+                        io.github.herrcht.iam.domain.TokenPurpose.EMAIL_VERIFICATION,
+                        OffsetDateTime.now()
+                );
+                existing.setEmail(null);
+                existing.setEmailVerified(false);
+                existing.setEmailVerifiedAt(null);
+                userRepository.saveAndFlush(existing);
+            });
         }
 
         if (userRepository.existsByNicknameIgnoreCase(normalizedNickname)) {
@@ -71,6 +89,7 @@ public class AuthService {
                 .build();
 
         User saved = userRepository.save(user);
+        accountEmailService.initiateInitialRegistrationVerification(saved);
         return new AuthUserResponse(saved.getId(), saved.getNickname(), saved.getEmail(), saved.isEmailVerified(), saved.getPreferredLanguage());
     }
 

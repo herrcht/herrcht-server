@@ -68,6 +68,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers("/api/auth/email/revert").permitAll()
                         .requestMatchers("/api/status", "/api/ping", "/api/version").permitAll()
                         .requestMatchers("/api/economy/coefficients").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()

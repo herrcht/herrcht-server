@@ -1,5 +1,7 @@
-package io.github.herrcht.iam;
+package io.github.herrcht.iam.service;
 
+import io.github.herrcht.iam.AuthenticatedUser;
+import io.github.herrcht.iam.Permission;
 import io.github.herrcht.iam.domain.Role;
 import io.github.herrcht.iam.domain.User;
 import org.junit.jupiter.api.Test;

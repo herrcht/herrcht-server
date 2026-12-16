@@ -1,8 +1,8 @@
-package io.github.herrcht.iam;
+package io.github.herrcht.iam.service;
 
+import io.github.herrcht.iam.AuthenticatedUser;
 import io.github.herrcht.iam.domain.User;
 import io.github.herrcht.iam.repository.UserRepository;
-import io.github.herrcht.iam.service.CustomUserDetailsService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

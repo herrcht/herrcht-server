@@ -1,5 +1,6 @@
-package io.github.herrcht.iam;
+package io.github.herrcht.iam.service;
 
+import io.github.herrcht.iam.Permission;
 import io.github.herrcht.iam.domain.Role;
 import io.github.herrcht.iam.domain.User;
 import io.github.herrcht.iam.exception.AdminFeatureDisabledException;
@@ -9,8 +10,6 @@ import io.github.herrcht.iam.exception.UserNotFoundException;
 import io.github.herrcht.iam.repository.RoleRepository;
 import io.github.herrcht.iam.repository.UserNicknameHistoryRepository;
 import io.github.herrcht.iam.repository.UserRepository;
-import io.github.herrcht.iam.service.SessionService;
-import io.github.herrcht.iam.service.UserService;
 import io.github.herrcht.iam.web.dto.ChangeNickname;
 import io.github.herrcht.iam.web.dto.UserProfileResponse;
 import io.github.herrcht.shared.config.ServerProperties;

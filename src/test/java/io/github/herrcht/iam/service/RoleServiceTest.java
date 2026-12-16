@@ -1,12 +1,12 @@
-package io.github.herrcht.iam;
+package io.github.herrcht.iam.service;
 
+import io.github.herrcht.iam.Permission;
 import io.github.herrcht.iam.domain.Role;
 import io.github.herrcht.iam.exception.RoleCodeAlreadyInUseException;
 import io.github.herrcht.iam.exception.RoleInUseException;
 import io.github.herrcht.iam.exception.SystemRoleModificationForbiddenException;
 import io.github.herrcht.iam.repository.RoleRepository;
 import io.github.herrcht.iam.repository.UserRepository;
-import io.github.herrcht.iam.service.RoleService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

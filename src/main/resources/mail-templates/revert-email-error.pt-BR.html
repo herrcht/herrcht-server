@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>[{{serverName}}] Link inválido ou expirado</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1rem; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 480px; width: 100%; padding: 2rem; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+        h1 { font-size: 1.35rem; margin-top: 0; color: #f87171; }
+        p { color: #cbd5e1; line-height: 1.6; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>Link inválido ou expirado</h1>
+    <p>{{errorMessage}}</p>
+    <p>Você pode fechar esta aba.</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>[{{serverName}}] OK - E-mail restaurado</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1rem; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 480px; width: 100%; padding: 2rem; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+        h1 { font-size: 1.35rem; margin-top: 0; color: #4ade80; }
+        p { color: #cbd5e1; line-height: 1.6; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>OK — E-mail restaurado com sucesso</h1>
+    <p>O endereço <strong>{{restoredEmail}}</strong> foi restaurado para a conta <strong>{{nickname}}</strong> em <strong>{{serverName}}</strong> e todas as sessões ativas foram encerradas.</p>
+    <p>Você já pode fechar esta aba com segurança.</p>
+</div>
+</body>
+</html>

@@ -1,8 +1,7 @@
-package io.github.herrcht.iam;
+package io.github.herrcht.iam.service;
 
 import io.github.herrcht.iam.exception.SessionNotFoundException;
 import io.github.herrcht.iam.repository.UserRepository;
-import io.github.herrcht.iam.service.SessionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

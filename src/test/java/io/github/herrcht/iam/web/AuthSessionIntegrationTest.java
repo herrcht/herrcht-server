@@ -60,7 +60,12 @@ class AuthSessionIntegrationTest {
                 .andExpect(jsonPath("$.nickname").value("Imperador"))
                 .andExpect(jsonPath("$.email").value("imp@herrcht.io"));
 
-        // 2. Duplicate email returns RFC 9457 409 Conflict
+        // Marca o e-mail como verificado (vínculo forte) para validar a proteção contra duplicidade
+        var imperador = userRepository.findByNicknameIgnoreCase("Imperador").orElseThrow();
+        imperador.setEmailVerified(true);
+        userRepository.saveAndFlush(imperador);
+
+        // 2. Duplicate verified email returns RFC 9457 409 Conflict
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new RegisterRequest("OutroNick", "imp@herrcht.io", "senhaForte123", null))))

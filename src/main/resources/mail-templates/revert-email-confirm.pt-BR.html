@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>[{{serverName}}] Confirmar reversão de e-mail</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1rem; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 480px; width: 100%; padding: 2rem; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+        h1 { font-size: 1.35rem; margin-top: 0; }
+        p { color: #cbd5e1; line-height: 1.6; }
+        code { background: #0f172a; padding: 2px 6px; border-radius: 4px; color: #38bdf8; }
+        button { margin-top: 1rem; width: 100%; padding: 0.75rem 1rem; background: #dc2626; color: #fff; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+        button:hover { background: #b91c1c; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>Confirmar reversão de e-mail</h1>
+    <p>Conta <strong>{{nickname}}</strong> em <strong>{{serverName}}</strong>.</p>
+    <p>O e-mail atual (<code>{{currentEmail}}</code>) será substituído de volta por <code>{{previousEmail}}</code> e todas as sessões ativas serão encerradas.</p>
+    <form method="POST" action="/api/auth/email/revert">
+        <input type="hidden" name="token" value="{{token}}" />
+        <button type="submit">Confirmar reversão</button>
+    </form>
+</div>
+</body>
+</html>

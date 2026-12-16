@@ -36,6 +36,13 @@ public enum ErrorCode {
     SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested session was not found."),
     NICKNAME_IN_QUARANTINE(HttpStatus.CONFLICT, "This nickname is currently in quarantine and cannot be used yet."),
     NICKNAME_CHANGE_COOLDOWN(HttpStatus.TOO_MANY_REQUESTS, "You can only change your nickname once every 7 days."),
+    MAIL_DELIVERY_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "Email delivery is currently disabled on this server."),
+    INVALID_SECURITY_TOKEN(HttpStatus.BAD_REQUEST, "The provided verification or recovery code is invalid."),
+    SECURITY_TOKEN_EXPIRED(HttpStatus.GONE, "The provided verification or recovery code has expired."),
+    SECURITY_TOKEN_EXHAUSTED(HttpStatus.TOO_MANY_REQUESTS, "Maximum verification attempts exceeded. Please request a new code."),
+    RESEND_COOLDOWN_ACTIVE(HttpStatus.TOO_MANY_REQUESTS, "Please wait before requesting another verification code."),
+    NO_PENDING_EMAIL_VERIFICATION(HttpStatus.CONFLICT, "There is no pending email verification for this account."),
+    EMAIL_NOT_LINKED(HttpStatus.CONFLICT, "No email address is currently linked to this account."),
 
     // Mensageria & Chat
     MESSAGE_THREAD_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested message thread was not found."),

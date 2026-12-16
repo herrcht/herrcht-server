@@ -1,12 +1,13 @@
-package io.github.herrcht.iam;
+package io.github.herrcht.iam.service;
 
+import io.github.herrcht.iam.domain.TokenPurpose;
 import io.github.herrcht.iam.domain.User;
 import io.github.herrcht.iam.exception.EmailAlreadyInUseException;
 import io.github.herrcht.iam.exception.NicknameAlreadyInUseException;
 import io.github.herrcht.iam.exception.RegistrationDisabledException;
+import io.github.herrcht.iam.repository.AccountSecurityTokenRepository;
 import io.github.herrcht.iam.repository.UserNicknameHistoryRepository;
 import io.github.herrcht.iam.repository.UserRepository;
-import io.github.herrcht.iam.service.AuthService;
 import io.github.herrcht.iam.web.dto.AuthUserResponse;
 import io.github.herrcht.iam.web.dto.RegisterRequest;
 import io.github.herrcht.shared.config.ServerProperties;
@@ -21,11 +22,12 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,7 +39,14 @@ class AuthServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
-    @Mock private UserNicknameHistoryRepository nicknameHistoryRepository;
+    @Mock
+    private UserNicknameHistoryRepository nicknameHistoryRepository;
+
+    @Mock
+    private AccountSecurityTokenRepository tokenRepository;
+
+    @Mock
+    private AccountEmailService accountEmailService;
 
     @Spy
     private ServerProperties serverProperties = new ServerProperties();
@@ -51,12 +60,12 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Should register user normalizing nickname and email")
+    @DisplayName("Should register user normalizing nickname and email and trigger initial verification")
     void shouldRegisterUserSuccessfully() {
         var request = new RegisterRequest("  Imperador  ", "  IMP@Herrcht.IO ", "secret123", null);
         UUID generatedId = UUID.randomUUID();
 
-        when(userRepository.existsByEmail("imp@herrcht.io")).thenReturn(false);
+        when(userRepository.findByEmailIgnoreCase("imp@herrcht.io")).thenReturn(Optional.empty());
         when(userRepository.existsByNicknameIgnoreCase("Imperador")).thenReturn(false);
         when(passwordEncoder.encode("secret123")).thenReturn("$2a$hashed");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
@@ -78,6 +87,35 @@ class AuthServiceTest {
         assertEquals("Imperador", captor.getValue().getNickname());
         assertEquals("imp@herrcht.io", captor.getValue().getEmail());
         assertEquals("$2a$hashed", captor.getValue().getPasswordHash());
+        verify(accountEmailService).initiateInitialRegistrationVerification(captor.getValue());
+    }
+
+    @Test
+    @DisplayName("Should claim unverified email from previous account during registration")
+    void shouldClaimUnverifiedEmailDuringRegistration() {
+        var request = new RegisterRequest("Imperador", "weak@herrcht.io", "secret123", null);
+        UUID oldUserId = UUID.randomUUID();
+        User weakOwner = User.builder()
+                .id(oldUserId)
+                .nickname("OldUser")
+                .email("weak@herrcht.io")
+                .emailVerified(false)
+                .build();
+
+        when(userRepository.findByEmailIgnoreCase("weak@herrcht.io")).thenReturn(Optional.of(weakOwner));
+        when(userRepository.existsByNicknameIgnoreCase("Imperador")).thenReturn(false);
+        when(nicknameHistoryRepository.existsByOldNicknameIgnoreCaseAndQuarantineUntilAfter(eq("Imperador"), any()))
+                .thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("$2a$hashed");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AuthUserResponse response = authService.register(request);
+
+        assertEquals("weak@herrcht.io", response.email());
+        assertNull(weakOwner.getEmail());
+        assertFalse(weakOwner.isEmailVerified());
+        verify(tokenRepository).invalidateAllActiveForUserAndPurpose(eq(oldUserId), eq(TokenPurpose.EMAIL_VERIFICATION), any());
+        verify(userRepository).saveAndFlush(weakOwner);
     }
 
     @Test
@@ -91,10 +129,17 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Should throw EmailAlreadyInUseException when email is already taken")
+    @DisplayName("Should throw EmailAlreadyInUseException when verified email is already taken")
     void shouldThrowWhenEmailExists() {
         var request = new RegisterRequest("Imperador", "dup@herrcht.io", "secret123", null);
-        when(userRepository.existsByEmail("dup@herrcht.io")).thenReturn(true);
+        User verifiedOwner = User.builder()
+                .id(UUID.randomUUID())
+                .nickname("VerifiedOwner")
+                .email("dup@herrcht.io")
+                .emailVerified(true)
+                .build();
+
+        when(userRepository.findByEmailIgnoreCase("dup@herrcht.io")).thenReturn(Optional.of(verifiedOwner));
 
         assertThrows(EmailAlreadyInUseException.class, () -> authService.register(request));
         verify(userRepository, never()).save(any());
@@ -104,7 +149,7 @@ class AuthServiceTest {
     @DisplayName("Should throw NicknameAlreadyInUseException when nickname is already taken")
     void shouldThrowWhenNicknameExists() {
         var request = new RegisterRequest("Imperador", "new@herrcht.io", "secret123", null);
-        when(userRepository.existsByEmail("new@herrcht.io")).thenReturn(false);
+        when(userRepository.findByEmailIgnoreCase("new@herrcht.io")).thenReturn(Optional.empty());
         when(userRepository.existsByNicknameIgnoreCase("Imperador")).thenReturn(true);
 
         assertThrows(NicknameAlreadyInUseException.class, () -> authService.register(request));

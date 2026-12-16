@@ -3,6 +3,7 @@ package io.github.herrcht.iam.service;
 import io.github.herrcht.iam.AuthenticatedUser;
 import io.github.herrcht.iam.domain.User;
 import io.github.herrcht.iam.exception.AccountBannedException;
+import io.github.herrcht.iam.repository.AccountSecurityTokenRepository;
 import io.github.herrcht.iam.repository.UserNicknameHistoryRepository;
 import io.github.herrcht.iam.repository.UserRepository;
 import io.github.herrcht.iam.web.dto.LoginRequest;
@@ -59,6 +60,10 @@ class AuthServiceLoginBanTest {
 
     private UserNicknameHistoryRepository userNicknameHistoryRepository;
 
+    private AccountSecurityTokenRepository accountSecurityTokenRepository;
+
+    private AccountEmailService accountEmailService;
+
     @BeforeEach
     void setUp() {
         authService = new AuthService(
@@ -68,7 +73,9 @@ class AuthServiceLoginBanTest {
                 authenticationManager,
                 securityContextRepository,
                 moderationEnforcementPort,
-                userNicknameHistoryRepository
+                userNicknameHistoryRepository,
+                accountSecurityTokenRepository,
+                accountEmailService
         );
     }
 
