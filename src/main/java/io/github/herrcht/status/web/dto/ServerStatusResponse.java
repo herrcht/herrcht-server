@@ -7,7 +7,8 @@ public record ServerStatusResponse(
         boolean online,
         boolean registrationEnabled,
         LinksDto links,
-        DocsDto docs
+        DocsDto docs,
+        boolean mailEnabled
 ) {
     public record LinksDto(
             String homepageUrl,

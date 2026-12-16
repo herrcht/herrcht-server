@@ -16,13 +16,29 @@ public class MailModuleProperties {
     private String fromAddress;
     private String fromName = "Herrcht";
     private String replyTo;
+    private TemplatesProperties templates = new TemplatesProperties();
     private SmtpProperties smtp = new SmtpProperties();
-
-    /**
-     * Mapa arbitrário por providerId para plugins externos.
-     * Ex.: herrcht.mail.providers.resend.apiKey=...
-     */
     private Map<String, Map<String, String>> providers = new LinkedHashMap<>();
+    private OutboxProperties outbox = new OutboxProperties();
+
+    @Getter
+    @Setter
+    public static class OutboxProperties {
+        private boolean enabled = true;
+        private long pollIntervalMs = 5000L;
+        private int batchSize = 20;
+        private int maxAttempts = 5;
+        private long initialBackoffSeconds = 15L;
+        private long maxBackoffSeconds = 900L;
+        private long staleProcessingSeconds = 300L;
+    }
+
+    @Getter
+    @Setter
+    public static class TemplatesProperties {
+        private String dir = "./templates";
+        private String defaultLanguage = "en";
+    }
 
     @Getter
     @Setter

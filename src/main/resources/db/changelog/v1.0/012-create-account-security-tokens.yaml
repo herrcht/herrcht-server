@@ -1,0 +1,86 @@
+databaseChangeLog:
+  - changeSet:
+      id: 012-create-account-security-tokens
+      author: herrcht
+      changes:
+        - createTable:
+            tableName: account_security_tokens
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: purpose
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: token_hash
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: target_email
+                  type: varchar(255)
+              - column:
+                  name: previous_email
+                  type: varchar(255)
+              - column:
+                  name: attempts
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: max_attempts
+                  type: int
+                  defaultValueNumeric: 5
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: consumed_at
+                  type: timestamp with time zone
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+
+        - addForeignKeyConstraint:
+            baseTableName: account_security_tokens
+            baseColumnNames: user_id
+            constraintName: fk_account_security_tokens_user
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+
+        - createIndex:
+            tableName: account_security_tokens
+            indexName: idx_account_security_tokens_user_purpose
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: purpose
+
+        - createIndex:
+            tableName: account_security_tokens
+            indexName: idx_account_security_tokens_purpose_hash
+            columns:
+              - column:
+                  name: purpose
+              - column:
+                  name: token_hash

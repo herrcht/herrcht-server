@@ -20,13 +20,33 @@ spring:
       repositories:
         enabled: false
 herrcht:
+  security:
+    account-tokens:
+      verification-code-ttl-minutes: ${HERRCHT_SECURITY_EMAIL_CODE_TTL_MINUTES:15}
+      verification-resend-cooldown-seconds: ${HERRCHT_SECURITY_EMAIL_RESEND_COOLDOWN_SECONDS:60}
+      password-code-ttl-minutes: ${HERRCHT_SECURITY_PASSWORD_CODE_TTL_MINUTES:15}
+      password-resend-cooldown-seconds: ${HERRCHT_SECURITY_PASSWORD_RESEND_COOLDOWN_SECONDS:60}
+      revert-token-ttl-hours: ${HERRCHT_SECURITY_EMAIL_REVERT_TTL_HOURS:168}
+      max-code-attempts: ${HERRCHT_SECURITY_MAX_CODE_ATTEMPTS:5}
+      public-base-url: ${HERRCHT_PUBLIC_BASE_URL:http://localhost:8080}
   plugins:
     dir: ${HERRCHT_PLUGINS_DIR:./plugins}
   mail:
-    provider: ${HERRCHT_MAIL_PROVIDER:none} # none | smtp | <plugin-provider-id>
+    provider: ${HERRCHT_MAIL_PROVIDER:none}
     from-address: ${HERRCHT_MAIL_FROM_ADDRESS:}
     from-name: ${HERRCHT_MAIL_FROM_NAME:Herrcht}
     reply-to: ${HERRCHT_MAIL_REPLY_TO:}
+    templates:
+      dir: ${HERRCHT_TEMPLATES_DIR:./templates}
+      default-language: ${HERRCHT_MAIL_DEFAULT_LANGUAGE:en}
+    outbox:
+      enabled: ${HERRCHT_MAIL_OUTBOX_ENABLED:true}
+      poll-interval-ms: ${HERRCHT_MAIL_OUTBOX_POLL_INTERVAL_MS:5000}
+      batch-size: ${HERRCHT_MAIL_OUTBOX_BATCH_SIZE:20}
+      max-attempts: ${HERRCHT_MAIL_OUTBOX_MAX_ATTEMPTS:5}
+      initial-backoff-seconds: ${HERRCHT_MAIL_OUTBOX_INITIAL_BACKOFF_SECONDS:15}
+      max-backoff-seconds: ${HERRCHT_MAIL_OUTBOX_MAX_BACKOFF_SECONDS:900}
+      stale-processing-seconds: ${HERRCHT_MAIL_OUTBOX_STALE_PROCESSING_SECONDS:300}
     smtp:
       host: ${HERRCHT_MAIL_SMTP_HOST:}
       port: ${HERRCHT_MAIL_SMTP_PORT:587}

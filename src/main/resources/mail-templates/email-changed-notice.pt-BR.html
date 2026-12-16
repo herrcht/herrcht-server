@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<body style="font-family: sans-serif; color: #1f2937; line-height: 1.5;">
+<h2>Alerta de Segurança: Endereço de E-mail Alterado</h2>
+<p>Olá <strong>{{nickname}}</strong>,</p>
+<p>O endereço de e-mail vinculado à sua conta em <strong>{{serverName}}</strong> foi alterado para <strong>{{newEmail}}</strong>.</p>
+<p>Se você realizou essa alteração, pode ignorar esta mensagem.</p>
+<p>Se você <strong>não</strong> autorizou essa alteração, acesse o link ou envie o token de reversão abaixo em até {{expiresInHours}} horas para restaurar seu e-mail anterior e encerrar todas as sessões ativas:</p>
+<p><a href="{{revertUrl}}" style="display: inline-block; padding: 10px 16px; background: #dc2626; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: bold;">Reverter Alteração de E-mail</a></p>
+<p style="font-size: 13px; color: #4b5563;">Token de reversão: <code>{{revertToken}}</code></p>
+</body>
+</html>

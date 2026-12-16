@@ -21,3 +21,7 @@ databaseChangeLog:
       file: db/changelog/v1.0/009-clear-legacy-sessions-after-auth-refactor.yml
   - include:
       file: db/changelog/v1.0/010-add-user-preferred-language.yaml
+  - include:
+      file: db/changelog/v1.0/011-create-outbound-emails-outbox.yaml
+  - include:
+      file: db/changelog/v1.0/012-create-account-security-tokens.yaml

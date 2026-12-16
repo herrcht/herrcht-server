@@ -1,5 +1,6 @@
 package io.github.herrcht.status.web;
 
+import io.github.herrcht.mail.MailDeliveryGateway;
 import io.github.herrcht.shared.config.ServerProperties;
 import io.github.herrcht.shared.startup.ServerReadinessService;
 import io.github.herrcht.status.domain.SupportedLanguage;
@@ -28,6 +29,7 @@ public class StatusController {
     private final ServerDocsService docsService;
     private final ServerVersionService versionService;
     private final ServerReadinessService readinessService;
+    private final MailDeliveryGateway mailDeliveryGateway;
 
     @GetMapping("/status")
     public ResponseEntity<ServerStatusResponse> getStatus(
@@ -51,7 +53,8 @@ public class StatusController {
                         docsService.getWelcome(resolvedLanguage),
                         docsService.getMotd(resolvedLanguage),
                         docsService.getRules(resolvedLanguage)
-                )
+                ),
+                mailDeliveryGateway.isMailEnabled()
         );
         return ResponseEntity.ok(response);
     }

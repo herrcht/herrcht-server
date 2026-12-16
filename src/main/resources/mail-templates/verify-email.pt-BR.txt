@@ -1,0 +1,8 @@
+Olá {{nickname}},
+
+Use o código de verificação abaixo para confirmar seu endereço de e-mail em {{serverName}}:
+
+{{code}}
+
+Este código expira em {{expiresInMinutes}} minutos.
+Se você não solicitou isso, pode ignorar esta mensagem com segurança.
