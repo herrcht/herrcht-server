@@ -73,6 +73,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/status", "/api/ping", "/api/version").permitAll()
                         .requestMatchers("/api/economy/coefficients").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers("/ws/chat").permitAll() // <-- Handshake WS autenticado via SessionTokenHandshakeInterceptor / STOMP CONNECT
                         .anyRequest().authenticated()

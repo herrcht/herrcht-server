@@ -1,3 +1,13 @@
+springdoc:
+  api-docs:
+    enabled: ${HERRCHT_SWAGGER_ENABLED:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${HERRCHT_SWAGGER_ENABLED:true}
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
+    persist-authorization: true
 spring:
   application:
     name: herrcht

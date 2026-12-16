@@ -22,6 +22,7 @@ ENV HERRCHT_LOG_DIR=./logs
 ENV HERRCHT_LOG_FORMAT=text
 ENV HERRCHT_PLUGINS_DIR=/app/plugins
 ENV HERRCHT_TEMPLATES_DIR=/app/templates
+ENV HERRCHT_SWAGGER_ENABLED=false
 
 RUN addgroup -g 1000 herrcht && adduser -D -u 1000 -G herrcht herrcht \
     && mkdir -p /app/docs /app/plugins /app/templates /app/logs \

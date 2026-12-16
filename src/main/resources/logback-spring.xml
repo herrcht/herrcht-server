@@ -12,7 +12,7 @@
     <!-- =================================================================== -->
     <!-- PROFILES DEV, DEV-REDIS & TEST: console limpo, sem arquivos em disco -->
     <!-- =================================================================== -->
-    <springProfile name="dev | dev-redis | test">
+    <springProfile name="dev | dev-redis | dev-mail | test">
         <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
             <encoder>
                 <pattern>${CONSOLE_PATTERN}</pattern>
@@ -28,7 +28,7 @@
     <!-- PROFILES LOCAL & DOCKER (quando dev/dev-redis/test não estão ativos):-->
     <!-- Console + Arquivos Estruturados + Retenção + Segregação LGPD/Audit  -->
     <!-- =================================================================== -->
-    <springProfile name="(local | docker) &amp; !dev &amp; !dev-redis &amp; !test">
+    <springProfile name="(local | docker) &amp; !dev &amp; !dev-redis &amp; !dev-mail &amp; !test">
 
         <!-- Console em texto legível no perfil local -->
         <springProfile name="local &amp; !docker">

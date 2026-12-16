@@ -96,4 +96,65 @@ class FileSystemMailTemplateEngineTest {
                 engine.render("../secret", "en", Map.of())
         );
     }
+
+    @Test
+    @DisplayName("Should resolve sibling regional variant (e.g., pt or pt-PT -> pt-BR) before falling back to English")
+    void resolvesSiblingRegionalVariantBeforeDefaultLanguage() throws Exception {
+        MailModuleProperties props = new MailModuleProperties();
+        props.getTemplates().setDir(tempTemplatesDir.toString());
+
+        FileSystemMailTemplateEngine engine = new FileSystemMailTemplateEngine(props);
+
+        // 1. Diretório externo vazio: "pt" e "pt-PT" devem resolver para o bundled "pt-BR" em vez de "en"
+        RenderedMailTemplate fromBasePt = engine.render(
+                "verify-email",
+                "pt",
+                Map.of(
+                        "serverName", "Herrcht",
+                        "nickname", "Comandante",
+                        "code", "987654",
+                        "expiresInMinutes", 15
+                )
+        );
+        assertEquals("pt-BR", fromBasePt.resolvedLanguage());
+        assertEquals("[Herrcht] Confirme seu endereço de e-mail", fromBasePt.subject());
+
+        RenderedMailTemplate fromPtPt = engine.render(
+                "verify-email",
+                "pt-PT",
+                Map.of(
+                        "serverName", "Herrcht",
+                        "nickname", "Comandante",
+                        "code", "987654",
+                        "expiresInMinutes", 15
+                )
+        );
+        assertEquals("pt-BR", fromPtPt.resolvedLanguage());
+        assertEquals("[Herrcht] Confirme seu endereço de e-mail", fromPtPt.subject());
+
+        // 2. Diretório externo com apenas "es-419": solicitação em "es" deve resolver o externo "es-419"
+        Files.writeString(
+                tempTemplatesDir.resolve("verify-email.es-419.subject"),
+                "[{{serverName}}] Confirma tu correo",
+                StandardCharsets.UTF_8
+        );
+        Files.writeString(
+                tempTemplatesDir.resolve("verify-email.es-419.txt"),
+                "Hola {{nickname}}, tu código es {{code}}",
+                StandardCharsets.UTF_8
+        );
+
+        RenderedMailTemplate fromBaseEs = engine.render(
+                "verify-email",
+                "es",
+                Map.of(
+                        "serverName", "Herrcht",
+                        "nickname", "Piloto",
+                        "code", "321654"
+                )
+        );
+        assertEquals("es-419", fromBaseEs.resolvedLanguage());
+        assertEquals("[Herrcht] Confirma tu correo", fromBaseEs.subject());
+        assertEquals("Hola Piloto, tu código es 321654", fromBaseEs.textBody());
+    }
 }
