@@ -50,7 +50,7 @@ class AuthSessionIntegrationTest {
     @Test
     @DisplayName("Should execute full auth session lifecycle and return RFC 9457 problem details on errors")
     void shouldExecuteFullSessionLifecycle() throws Exception {
-        var registerPayload = new RegisterRequest("Imperador", "imp@herrcht.io", "senhaForte123");
+        var registerPayload = new RegisterRequest("Imperador", "imp@herrcht.io", "senhaForte123", null);
 
         // 1. Register
         mockMvc.perform(post("/api/auth/register")
@@ -63,7 +63,7 @@ class AuthSessionIntegrationTest {
         // 2. Duplicate email returns RFC 9457 409 Conflict
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new RegisterRequest("OutroNick", "imp@herrcht.io", "senhaForte123"))))
+                        .content(objectMapper.writeValueAsString(new RegisterRequest("OutroNick", "imp@herrcht.io", "senhaForte123", null))))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
                 .andExpect(jsonPath("$.code").value("EMAIL_ALREADY_IN_USE"))

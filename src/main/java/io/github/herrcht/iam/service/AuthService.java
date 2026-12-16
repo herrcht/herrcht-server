@@ -66,11 +66,12 @@ public class AuthService {
                 .nickname(normalizedNickname)
                 .email(normalizedEmail)
                 .emailVerified(false)
+                .preferredLanguage(canonicalLanguageOrNull(request.preferredLanguage()))
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .build();
 
         User saved = userRepository.save(user);
-        return new AuthUserResponse(saved.getId(), saved.getNickname(), saved.getEmail(), saved.isEmailVerified());
+        return new AuthUserResponse(saved.getId(), saved.getNickname(), saved.getEmail(), saved.isEmailVerified(), saved.getPreferredLanguage());
     }
 
     public AuthUserResponse login(
@@ -105,7 +106,8 @@ public class AuthService {
                 principal.getId(),
                 principal.getNickname(),
                 principal.getEmail(),
-                principal.isEmailVerified()
+                principal.isEmailVerified(),
+                principal.getPreferredLanguage()
         );
     }
 
@@ -115,5 +117,12 @@ public class AuthService {
         }
         String trimmed = rawEmail.trim().toLowerCase(Locale.ROOT);
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String canonicalLanguageOrNull(String rawLanguage) {
+        if (rawLanguage == null || rawLanguage.isBlank()) {
+            return null;
+        }
+        return Locale.forLanguageTag(rawLanguage.trim()).toLanguageTag();
     }
 }

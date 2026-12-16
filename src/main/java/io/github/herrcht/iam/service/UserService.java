@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -81,6 +82,18 @@ public class UserService {
 
     @Transactional
     public UserProfileResponse createUser(String nickname, String email, String rawPassword, UUID roleId) {
+        return createUser(nickname, email, rawPassword, roleId, null);
+    }
+
+    @Transactional
+    public UserProfileResponse createUser(
+            String nickname,
+            String email,
+            String rawPassword,
+            UUID roleId,
+            String preferredLanguage
+    ) {
+
         String normalizedNickname = nickname.trim();
         String normalizedEmail = (email == null || email.trim().isEmpty())
                 ? null
@@ -99,10 +112,15 @@ public class UserService {
 
         Role resolvedRole = resolveRoleForAssignment(roleId);
 
+        String canonicalLanguage = (preferredLanguage == null || preferredLanguage.isBlank())
+                ? null
+                : java.util.Locale.forLanguageTag(preferredLanguage.trim()).toLanguageTag();
+
         User user = User.builder()
                 .nickname(normalizedNickname)
                 .email(normalizedEmail)
                 .emailVerified(false)
+                .preferredLanguage(canonicalLanguage)
                 .passwordHash(passwordEncoder.encode(rawPassword))
                 .role(resolvedRole)
                 .build();
@@ -216,6 +234,21 @@ public class UserService {
         return nicknameHistoryRepository.findAllByUserIdOrderByChangedAtDesc(userId).stream()
                 .map(NicknameHistoryResponse::from)
                 .toList();
+    }
+
+    @Transactional
+    public UserProfileResponse changePreferredLanguage(UUID userId, String rawLanguage) {
+        User user = findUserOrThrow(userId);
+        String canonical = (rawLanguage == null || rawLanguage.isBlank())
+                ? null
+                : java.util.Locale.forLanguageTag(rawLanguage.trim()).toLanguageTag();
+
+        user.setPreferredLanguage(canonical);
+        User saved = userRepository.save(user);
+        log.info("Iam audit [USER_LANGUAGE_CHANGED]: actor={}, targetUserId={}, preferredLanguage={}",
+                SecurityActorResolver.currentActor(), saved.getId(), canonical);
+
+        return getProfile(saved.getId());
     }
 
     private UserProfileResponse applyNicknameChange(User user, String rawNickname, boolean administrative) {

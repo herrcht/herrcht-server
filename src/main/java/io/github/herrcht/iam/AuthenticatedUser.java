@@ -22,6 +22,7 @@ public class AuthenticatedUser implements UserDetails, AuthenticatedActor {
     private final String password;
     private final String roleCode;
     private final Set<Permission> permissions;
+    private final String preferredLanguage;
     private final List<GrantedAuthority> authorities;
     private static final long serialVersionUID = 1L;
 
@@ -31,6 +32,7 @@ public class AuthenticatedUser implements UserDetails, AuthenticatedActor {
         this.email = entity.getEmail();
         this.emailVerified = entity.isEmailVerified();
         this.password = entity.getPasswordHash();
+        this.preferredLanguage = entity.getPreferredLanguage();
 
         Role role = entity.getRole();
         this.roleCode = (role != null && role.getCode() != null && !role.getCode().isBlank())

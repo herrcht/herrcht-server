@@ -47,7 +47,8 @@ public class UserAdminController {
                 request.nickname(),
                 request.email(),
                 request.password(),
-                request.roleId()
+                request.roleId(),
+                request.preferredLanguage()
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
@@ -107,5 +108,16 @@ public class UserAdminController {
     @PreAuthorize("hasAuthority('USER_VIEW_DETAILS')")
     public ResponseEntity<List<NicknameHistoryResponse>> getUserNicknameHistory(@PathVariable UUID userId) {
         return ResponseEntity.ok(userService.getNicknameHistory(userId));
+    }
+
+    @PatchMapping("/{userId}/language")
+    @PreAuthorize("hasAuthority('USER_EDIT_LANGUAGE')")
+    public ResponseEntity<UserProfileResponse> adminChangePreferredLanguage(
+            @PathVariable UUID userId,
+            @Valid @RequestBody ChangeLanguageRequest request
+    ) {
+        return ResponseEntity.ok(
+                userService.changePreferredLanguage(userId, request.preferredLanguage())
+        );
     }
 }

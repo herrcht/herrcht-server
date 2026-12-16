@@ -51,8 +51,8 @@ class AuthControllerTest {
     @Test
     @DisplayName("Should return 201 Created on registration with optional email")
     void shouldRegisterUser() {
-        var request = new RegisterRequest("Imperador", "imp@herrcht.io", "secret123");
-        var expected = new AuthUserResponse(UUID.randomUUID(), "Imperador", "imp@herrcht.io", false);
+        var request = new RegisterRequest("Imperador", "imp@herrcht.io", "secret123", null);
+        var expected = new AuthUserResponse(UUID.randomUUID(), "Imperador", "imp@herrcht.io", false, null);
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);
         when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
         when(authService.register(request)).thenReturn(expected);
@@ -66,8 +66,8 @@ class AuthControllerTest {
     @Test
     @DisplayName("Should return 201 Created on registration without email")
     void shouldRegisterUserWithoutEmail() {
-        var request = new RegisterRequest("Imperador", null, "secret123");
-        var expected = new AuthUserResponse(UUID.randomUUID(), "Imperador", null, false);
+        var request = new RegisterRequest("Imperador", null, "secret123", null);
+        var expected = new AuthUserResponse(UUID.randomUUID(), "Imperador", null, false, null);
         HttpServletRequest httpRequest = mock(HttpServletRequest.class);
         when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
         when(authService.register(request)).thenReturn(expected);
@@ -89,7 +89,7 @@ class AuthControllerTest {
         when(httpRequest.getRemoteAddr()).thenReturn("203.0.113.10");
 
         UUID userId = UUID.randomUUID();
-        var expected = new AuthUserResponse(userId, "Imperador", "imp@herrcht.io", true);
+        var expected = new AuthUserResponse(userId, "Imperador", "imp@herrcht.io", true, null);
         when(authService.login(request, httpRequest, httpResponse)).thenReturn(expected);
 
         ResponseEntity<AuthUserResponse> response = authController.login(request, httpRequest, httpResponse);

@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: 010-add-user-preferred-language
+      author: herrcht
+      changes:
+        - addColumn:
+            tableName: users
+            columns:
+              - column:
+                  name: preferred_language
+                  type: varchar(16)
+                  remarks: "BCP-47 language tag preferred by the user (e.g., en, pt-BR, es)"

@@ -6,6 +6,7 @@ public record AuthUserResponse(
         UUID id,
         String nickname,
         String email,
-        boolean emailVerified
+        boolean emailVerified,
+        String preferredLanguage
 ) {
 }

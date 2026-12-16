@@ -1,4 +1,33 @@
 package io.github.herrcht.mail;
 
-public class MailDeliveryGateway {
+import io.github.herrcht.mail.sdk.MailDeliveryException;
+import io.github.herrcht.mail.sdk.MailDeliveryResult;
+import io.github.herrcht.mail.sdk.MailProviderHealth;
+import io.github.herrcht.mail.sdk.OutboundEmail;
+
+/**
+ * Fachada pública do módulo de e-mail para o restante do Herrcht Server.
+ */
+public interface MailDeliveryGateway {
+
+    /**
+     * Indica se há um provedor real de e-mail ativo (ex.: {@code smtp} ou plugin externo).
+     * Retorna {@code false} quando o provedor ativo é {@code noop}.
+     */
+    boolean isMailEnabled();
+
+    /**
+     * Retorna o identificador do provedor atualmente ativo.
+     */
+    String activeProviderId();
+
+    /**
+     * Consulta o estado de saúde do provedor ativo.
+     */
+    MailProviderHealth checkHealth();
+
+    /**
+     * Entrega o e-mail através do provedor ativo até o agente/MTA responsável.
+     */
+    MailDeliveryResult deliver(OutboundEmail email) throws MailDeliveryException;
 }

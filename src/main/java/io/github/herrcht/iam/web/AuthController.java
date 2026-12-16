@@ -106,6 +106,16 @@ public class AuthController {
         return ResponseEntity.ok(userService.changeNickname(user.getId(), request));
     }
 
+    @PatchMapping("/me/language")
+    public ResponseEntity<UserProfileResponse> changePreferredLanguage(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Valid @RequestBody ChangeLanguageRequest request
+    ) {
+        return ResponseEntity.ok(
+                userService.changePreferredLanguage(user.getId(), request.preferredLanguage())
+        );
+    }
+
     @GetMapping("/sessions")
     public ResponseEntity<List<SessionResponse>> listOwnSessions(
             @AuthenticationPrincipal AuthenticatedUser user,

@@ -19,3 +19,5 @@ databaseChangeLog:
       file: db/changelog/v1.0/008-make-email-optional-and-add-verification.yaml
   - include:
       file: db/changelog/v1.0/009-clear-legacy-sessions-after-auth-refactor.yml
+  - include:
+      file: db/changelog/v1.0/010-add-user-preferred-language.yaml

@@ -1,0 +1,34 @@
+spring:
+  datasource:
+    url: jdbc:h2:file:./.data/herrcht_dev;MODE=PostgreSQL;DEFAULT_NULL_ORDERING=HIGH
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+herrcht:
+  session:
+    store: jdbc
+  cors:
+    allowed-origins:
+      - "http://localhost:*"
+      - "http://127.0.0.1:*"
+  server:
+    admin-shell:
+      enabled: false
+  mail:
+    provider: ${HERRCHT_MAIL_PROVIDER:smtp}
+    from-address: ${HERRCHT_MAIL_FROM_ADDRESS:noreply@herrcht.local}
+    from-name: ${HERRCHT_MAIL_FROM_NAME:Herrcht Dev}
+    reply-to: ${HERRCHT_MAIL_REPLY_TO:support@herrcht.local}
+    smtp:
+      host: ${HERRCHT_MAIL_SMTP_HOST:localhost}
+      port: ${HERRCHT_MAIL_SMTP_PORT:1025}
+      username: ${HERRCHT_MAIL_SMTP_USERNAME:dev}
+      password: ${HERRCHT_MAIL_SMTP_PASSWORD:dev}
+      auth: ${HERRCHT_MAIL_SMTP_AUTH:false}
+      starttls: ${HERRCHT_MAIL_SMTP_STARTTLS:false}
+      ssl: ${HERRCHT_MAIL_SMTP_SSL:false}

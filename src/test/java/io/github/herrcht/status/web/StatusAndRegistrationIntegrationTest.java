@@ -105,7 +105,7 @@ class StatusAndRegistrationIntegrationTest {
     @Test
     @DisplayName("Should return 403 REGISTRATION_DISABLED when registration is disabled")
     void shouldBlockRegistrationWhenDisabled() throws Exception {
-        var req = new RegisterRequest("BlockedUser", "blocked@herrcht.org", "secret1234567");
+        var req = new RegisterRequest("BlockedUser", "blocked@herrcht.org", "secret1234567", null);
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

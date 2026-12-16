@@ -20,6 +20,24 @@ spring:
       repositories:
         enabled: false
 herrcht:
+  plugins:
+    dir: ${HERRCHT_PLUGINS_DIR:./plugins}
+  mail:
+    provider: ${HERRCHT_MAIL_PROVIDER:none} # none | smtp | <plugin-provider-id>
+    from-address: ${HERRCHT_MAIL_FROM_ADDRESS:}
+    from-name: ${HERRCHT_MAIL_FROM_NAME:Herrcht}
+    reply-to: ${HERRCHT_MAIL_REPLY_TO:}
+    smtp:
+      host: ${HERRCHT_MAIL_SMTP_HOST:}
+      port: ${HERRCHT_MAIL_SMTP_PORT:587}
+      username: ${HERRCHT_MAIL_SMTP_USERNAME:}
+      password: ${HERRCHT_MAIL_SMTP_PASSWORD:}
+      auth: ${HERRCHT_MAIL_SMTP_AUTH:true}
+      starttls: ${HERRCHT_MAIL_SMTP_STARTTLS:true}
+      ssl: ${HERRCHT_MAIL_SMTP_SSL:false}
+      connection-timeout-ms: ${HERRCHT_MAIL_SMTP_CONNECTION_TIMEOUT_MS:5000}
+      timeout-ms: ${HERRCHT_MAIL_SMTP_TIMEOUT_MS:10000}
+    providers: {} # Propriedades dinâmicas para plugins externos (ex.: herrcht.mail.providers.resend.api-key)
   update-check:
     enabled: ${HERRCHT_UPDATE_CHECK_ENABLED:true}
     manifest-url: ${HERRCHT_UPDATE_CHECK_URL:https://herrcht.github.io/herrcht-server/version.json}

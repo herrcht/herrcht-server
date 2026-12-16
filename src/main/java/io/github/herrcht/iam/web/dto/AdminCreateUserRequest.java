@@ -1,5 +1,6 @@
 package io.github.herrcht.iam.web.dto;
 
+import io.github.herrcht.shared.validation.ValidLanguageCode;
 import io.github.herrcht.shared.validation.ValidNickname;
 import io.github.herrcht.shared.validation.ValidPassword;
 import jakarta.validation.constraints.Email;
@@ -21,6 +22,9 @@ public record AdminCreateUserRequest(
         @ValidPassword
         String password,
 
-        UUID roleId
+        UUID roleId,
+
+        @ValidLanguageCode
+        String preferredLanguage
 ) {
 }

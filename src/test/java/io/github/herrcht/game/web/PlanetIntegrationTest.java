@@ -95,7 +95,7 @@ class PlanetIntegrationTest {
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new RegisterRequest("Arquiteto", "arch@herrcht.io", "senhaForte123"))))
+                                new RegisterRequest("Arquiteto", "arch@herrcht.io", "senhaForte123", null))))
                 .andExpect(status().isCreated());
 
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")

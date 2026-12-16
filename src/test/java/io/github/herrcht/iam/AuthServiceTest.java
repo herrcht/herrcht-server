@@ -53,7 +53,7 @@ class AuthServiceTest {
     @Test
     @DisplayName("Should register user normalizing nickname and email")
     void shouldRegisterUserSuccessfully() {
-        var request = new RegisterRequest("  Imperador  ", "  IMP@Herrcht.IO ", "secret123");
+        var request = new RegisterRequest("  Imperador  ", "  IMP@Herrcht.IO ", "secret123", null);
         UUID generatedId = UUID.randomUUID();
 
         when(userRepository.existsByEmail("imp@herrcht.io")).thenReturn(false);
@@ -84,7 +84,7 @@ class AuthServiceTest {
     @DisplayName("Should throw RegistrationDisabledException when registration is disabled")
     void shouldThrowWhenRegistrationDisabled() {
         serverProperties.setRegistrationEnabled(false);
-        var request = new RegisterRequest("Imperador", "imp@herrcht.io", "secret123");
+        var request = new RegisterRequest("Imperador", "imp@herrcht.io", "secret123", null);
 
         assertThrows(RegistrationDisabledException.class, () -> authService.register(request));
         verify(userRepository, never()).save(any());
@@ -93,7 +93,7 @@ class AuthServiceTest {
     @Test
     @DisplayName("Should throw EmailAlreadyInUseException when email is already taken")
     void shouldThrowWhenEmailExists() {
-        var request = new RegisterRequest("Imperador", "dup@herrcht.io", "secret123");
+        var request = new RegisterRequest("Imperador", "dup@herrcht.io", "secret123", null);
         when(userRepository.existsByEmail("dup@herrcht.io")).thenReturn(true);
 
         assertThrows(EmailAlreadyInUseException.class, () -> authService.register(request));
@@ -103,7 +103,7 @@ class AuthServiceTest {
     @Test
     @DisplayName("Should throw NicknameAlreadyInUseException when nickname is already taken")
     void shouldThrowWhenNicknameExists() {
-        var request = new RegisterRequest("Imperador", "new@herrcht.io", "secret123");
+        var request = new RegisterRequest("Imperador", "new@herrcht.io", "secret123", null);
         when(userRepository.existsByEmail("new@herrcht.io")).thenReturn(false);
         when(userRepository.existsByNicknameIgnoreCase("Imperador")).thenReturn(true);
 
