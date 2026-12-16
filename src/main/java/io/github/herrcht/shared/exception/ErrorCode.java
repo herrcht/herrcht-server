@@ -43,6 +43,9 @@ public enum ErrorCode {
     RESEND_COOLDOWN_ACTIVE(HttpStatus.TOO_MANY_REQUESTS, "Please wait before requesting another verification code."),
     NO_PENDING_EMAIL_VERIFICATION(HttpStatus.CONFLICT, "There is no pending email verification for this account."),
     EMAIL_NOT_LINKED(HttpStatus.CONFLICT, "No email address is currently linked to this account."),
+    VERIFIED_EMAIL_REQUIRED(HttpStatus.CONFLICT, "A verified email address is required for this operation."),
+    PASSWORD_VERIFICATION_CODE_REQUIRED(HttpStatus.BAD_REQUEST, "A verification code sent to your verified email is required to change your password."),
+    PASSWORD_UNCHANGED(HttpStatus.BAD_REQUEST, "The new password must be different from your current password."),
 
     // Mensageria & Chat
     MESSAGE_THREAD_NOT_FOUND(HttpStatus.NOT_FOUND, "The requested message thread was not found."),
