@@ -61,10 +61,6 @@ public class AccountEmailController {
         return ResponseEntity.ok(accountEmailService.unlinkEmail(user.getId(), currentPassword));
     }
 
-    /**
-     * Etapa 1 do link de reversão: renderiza o template externo/embutido {@code revert-email-confirm}
-     * sem consumir o token (protege contra scanners de links de e-mail).
-     */
     @GetMapping(value = "/email/revert", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> renderRevertConfirmationPage(
             @RequestParam(name = "token", required = false) String token,
@@ -72,13 +68,16 @@ public class AccountEmailController {
     ) {
         return accountEmailService.inspectRevertToken(token)
                 .map(preview -> {
+                    String currentEmailDisplay = preview.currentEmail() != null && !preview.currentEmail().isBlank()
+                            ? preview.currentEmail()
+                            : "(unlinked)";
                     RenderedMailTemplate rendered = mailTemplateService.render(
                             "revert-email-confirm",
                             preview.preferredLanguage(),
                             Map.of(
                                     "serverName", serverProperties.getName(),
                                     "nickname", preview.nickname(),
-                                    "currentEmail", preview.currentEmail(),
+                                    "currentEmail", currentEmailDisplay,
                                     "previousEmail", preview.previousEmail(),
                                     "token", token
                             )
@@ -94,10 +93,6 @@ public class AccountEmailController {
                 ));
     }
 
-    /**
-     * Etapa 2 do link de reversão: confirma a reversão após o clique no formulário HTML
-     * e renderiza o template {@code revert-email-success}.
-     */
     @PostMapping(
             value = "/email/revert",
             consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,

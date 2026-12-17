@@ -1,0 +1,10 @@
+Hello {{nickname}},
+
+The email address associated with your {{serverName}} account was unlinked.
+
+If you authorized this action, no further action is needed.
+
+If you did NOT authorize this action, use the recovery link or revert token below within {{expiresInHours}} hours to restore your previous email address and sign out all active sessions:
+
+Revert link: {{revertUrl}}
+Revert token: {{revertToken}}

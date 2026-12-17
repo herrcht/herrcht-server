@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -218,14 +219,13 @@ public class AccountEmailService {
         user.setEmailVerifiedAt(now);
         User saved = userRepository.save(user);
 
-        // Se substituiu um e-mail já verificado, dispara aviso + link de reversão para o e-mail antigo
         if (previousVerifiedEmail != null && !previousVerifiedEmail.isBlank()
                 && !previousVerifiedEmail.equalsIgnoreCase(verifiedTargetEmail)
                 && mailDeliveryGateway.isMailEnabled()) {
-            issueAndEnqueueRevertNotice(saved, previousVerifiedEmail, verifiedTargetEmail);
+            issueAndEnqueueRevertNotice(saved, previousVerifiedEmail, verifiedTargetEmail, "email-changed-notice");
         }
 
-        log.info("Iam audit [EMAIL_VERIFIED]: actor={}, userId={}, revertedNoticeSent={}",
+        log.info("Iam audit [EMAIL_VERIFIED]: actor={}, userId={}, revertNoticeSent={}",
                 SecurityActorResolver.currentActor(), saved.getId(), previousVerifiedEmail != null);
 
         return userService.getProfile(saved.getId());
@@ -233,8 +233,9 @@ public class AccountEmailService {
 
     /**
      * Desvincula o e-mail atual da conta:
-     * - Vínculo fraco (emailVerified=false): remove imediatamente sem exigir senha.
-     * - Vínculo forte (emailVerified=true): exige senha atual.
+     * - Vínculo fraco (emailVerified=false): remove imediatamente sem exigir senha e sem aviso.
+     * - Vínculo forte (emailVerified=true): exige senha atual e dispara aviso com link de reversão
+     *   para o e-mail antigo (impedindo bypass de revert via unlink + link).
      */
     @Transactional
     public UserProfileResponse unlinkEmail(UUID userId, String currentPassword) {
@@ -249,7 +250,10 @@ public class AccountEmailService {
             throw new DomainException(ErrorCode.EMAIL_NOT_LINKED) {};
         }
 
-        if (user.isEmailVerified()) {
+        boolean wasVerified = user.isEmailVerified();
+        String previousVerifiedEmail = user.getEmail();
+
+        if (wasVerified) {
             if (currentPassword == null || currentPassword.isBlank()
                     || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
                 throw new InvalidCredentialsException();
@@ -262,8 +266,13 @@ public class AccountEmailService {
         user.setEmailVerifiedAt(null);
         User saved = userRepository.save(user);
 
-        log.info("Iam audit [EMAIL_UNLINKED]: actor={}, userId={}",
-                SecurityActorResolver.currentActor(), saved.getId());
+        if (wasVerified && previousVerifiedEmail != null && !previousVerifiedEmail.isBlank()
+                && mailDeliveryGateway.isMailEnabled()) {
+            issueAndEnqueueRevertNotice(saved, previousVerifiedEmail, null, "email-unlinked-notice");
+        }
+
+        log.info("Iam audit [EMAIL_UNLINKED]: actor={}, userId={}, revertNoticeSent={}",
+                SecurityActorResolver.currentActor(), saved.getId(), wasVerified && mailDeliveryGateway.isMailEnabled());
 
         return userService.getProfile(saved.getId());
     }
@@ -395,7 +404,7 @@ public class AccountEmailService {
         return new IssuedCode(expiresAt, now.plusSeconds(cooldownSeconds));
     }
 
-    private void issueAndEnqueueRevertNotice(User user, String previousEmail, String newEmail) {
+    private void issueAndEnqueueRevertNotice(User user, String previousEmail, String newEmail, String templateKey) {
         OffsetDateTime now = OffsetDateTime.now();
         tokenRepository.invalidateAllActiveForUserAndPurpose(user.getId(), TokenPurpose.EMAIL_CHANGE_REVERT, now);
 
@@ -417,20 +426,21 @@ public class AccountEmailService {
         String baseUrl = accountTokensProperties.getPublicBaseUrl().replaceAll("/+$", "");
         String revertUrl = baseUrl + "/api/auth/email/revert?token=" + URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
 
+        Map<String, Object> variables = new HashMap<>();
+        variables.put("serverName", serverProperties.getName());
+        variables.put("nickname", user.getNickname());
+        variables.put("newEmail", newEmail != null ? newEmail : "(unlinked)");
+        variables.put("revertUrl", revertUrl);
+        variables.put("revertToken", rawToken);
+        variables.put("expiresInHours", ttlHours);
+
         mailOutboxService.enqueue(EnqueueEmailCommand.of(
                 previousEmail,
-                "email-changed-notice",
+                templateKey,
                 user.getPreferredLanguage(),
                 "security-alert",
                 "email-revert:" + saved.getId(),
-                Map.of(
-                        "serverName", serverProperties.getName(),
-                        "nickname", user.getNickname(),
-                        "newEmail", newEmail,
-                        "revertUrl", revertUrl,
-                        "revertToken", rawToken,
-                        "expiresInHours", ttlHours
-                )
+                variables
         ));
     }
 

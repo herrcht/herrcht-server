@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="font-family: sans-serif; color: #1f2937; line-height: 1.5;">
+<h2>Security Alert: Email Address Unlinked</h2>
+<p>Hello <strong>{{nickname}}</strong>,</p>
+<p>The email address linked to your <strong>{{serverName}}</strong> account was unlinked.</p>
+<p>If you made this change, you can safely ignore this message.</p>
+<p>If you did <strong>not</strong> authorize this action, click the link or submit the revert token below within {{expiresInHours}} hours to restore your previous email address and revoke all active sessions:</p>
+<p><a href="{{revertUrl}}" style="display: inline-block; padding: 10px 16px; background: #dc2626; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: bold;">Restore Email Address</a></p>
+<p style="font-size: 13px; color: #4b5563;">Revert token: <code>{{revertToken}}</code></p>
+</body>
+</html>

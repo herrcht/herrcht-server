@@ -1,0 +1,10 @@
+Olá {{nickname}},
+
+O endereço de e-mail vinculado à sua conta em {{serverName}} foi desvinculado.
+
+Se você autorizou essa ação, nenhuma providência é necessária.
+
+Se você NÃO autorizou essa ação, utilize o link ou o token de reversão abaixo em até {{expiresInHours}} horas para restaurar seu e-mail anterior e encerrar todas as sessões ativas:
+
+Link de reversão: {{revertUrl}}
+Token de reversão: {{revertToken}}

@@ -231,6 +231,38 @@ class AccountEmailLifecycleIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email", nullValue()))
                 .andExpect(jsonPath("$.emailVerified", is(false)));
+
+        // 8. Desvinculação de e-mail verificado também dispara aviso com link de reversão
+        verify(mailOutboxService, times(5)).enqueue(commandCaptor.capture());
+        EnqueueEmailCommand unlinkRevertCmd = commandCaptor.getValue();
+        assertEquals("pilot@herrcht.io", unlinkRevertCmd.recipientEmail());
+        assertEquals("email-unlinked-notice", unlinkRevertCmd.templateKey());
+        String unlinkRevertToken = String.valueOf(unlinkRevertCmd.variables().get("revertToken"));
+        assertNotNull(unlinkRevertToken);
+
+        mockMvc.perform(get("/api/auth/email/revert")
+                        .param("token", unlinkRevertToken))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andExpect(content().string(containsString("pilot@herrcht.io")))
+                .andExpect(content().string(containsString("(unlinked)")));
+
+        mockMvc.perform(post("/api/auth/email/revert")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("token", unlinkRevertToken))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andExpect(content().string(containsString("OK")));
+
+        // Sessão antiga invalidada e e-mail restaurado como verificado
+        mockMvc.perform(get("/api/auth/me")
+                        .header("X-Auth-Token", freshTokenTwo))
+                .andExpect(status().isUnauthorized());
+
+        User restoredAfterUnlink = userRepository.findByNicknameIgnoreCase("VanguardTwo").orElseThrow();
+        assertEquals("pilot@herrcht.io", restoredAfterUnlink.getEmail());
+        assertTrue(restoredAfterUnlink.isEmailVerified());
+
     }
 
     @Test

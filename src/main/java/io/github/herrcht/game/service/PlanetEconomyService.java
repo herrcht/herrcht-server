@@ -332,14 +332,8 @@ public class PlanetEconomyService {
         }
         planet.setPopulation(pop.setScale(4, RoundingMode.HALF_UP));
 
-        double morale = 70.0;
-        morale += (energy.net() >= 0) ? 10.0 : -25.0;
-        morale += hasFood ? 5.0 : -30.0;
-        morale += hasWater ? 5.0 : -30.0;
-        morale += (workforce.employmentRate() - 0.5) * 20.0;
-
-        double clampedMorale = Math.max(0.0, Math.min(100.0, morale));
-        planet.setMorale(BigDecimal.valueOf(clampedMorale).setScale(2, RoundingMode.HALF_UP));
+        double morale = calculateWeightedMorale(pop, food, water, energy, workforce, rules);
+        planet.setMorale(BigDecimal.valueOf(morale).setScale(2, RoundingMode.HALF_UP));
     }
 
     public Map<BuildingType, Integer> loadBuildingLevels(UUID planetId) {
@@ -351,5 +345,60 @@ public class PlanetEconomyService {
             levels.put(b.getBuildingType(), b.getLevel());
         }
         return levels;
+    }
+
+    private double calculateWeightedMorale(BigDecimal population,
+                                           PlanetResource food,
+                                           PlanetResource water,
+                                           EnergyBalance energy,
+                                           WorkforceSummary workforce,
+                                           GameProperties.EconomyRulesConfig rules) {
+        double energyScore = calculateEnergyScore(energy);
+
+        BigDecimal foodNeeded = population.multiply(rules.getFoodPerCapitaPerHour(), MC);
+        double foodScore = calculateStoredResourceScore(food, foodNeeded);
+
+        BigDecimal waterNeeded = population.multiply(rules.getWaterPerCapitaPerHour(), MC);
+        double waterScore = calculateStoredResourceScore(water, waterNeeded);
+
+        double workforceScore = clamp(workforce.employmentRate(), 0.0, 1.0) * 100.0;
+
+        // Pesos (soma = 1.0)
+        double weightEnergy = 0.25;
+        double weightFood = 0.30;
+        double weightWater = 0.30;
+        double weightWorkforce = 0.15;
+
+        double weightedAverage = (energyScore * weightEnergy)
+                + (foodScore * weightFood)
+                + (waterScore * weightWater)
+                + (workforceScore * weightWorkforce);
+
+        return clamp(weightedAverage, 0.0, 100.0);
+    }
+
+    private double calculateEnergyScore(EnergyBalance energy) {
+        int required = energy.consumption();
+        if (required <= 0 || energy.net() >= 0) {
+            return 100.0;
+        }
+        double coverage = (double) energy.production() / (double) required;
+        return clamp(coverage, 0.0, 1.0) * 100.0;
+    }
+
+    private double calculateStoredResourceScore(PlanetResource resource, BigDecimal requiredToSustainPop) {
+        if (requiredToSustainPop == null || requiredToSustainPop.compareTo(BigDecimal.ZERO) <= 0) {
+            return 100.0;
+        }
+        BigDecimal stored = (resource != null && resource.getAmount() != null)
+                ? resource.getAmount()
+                : BigDecimal.ZERO;
+
+        double coverage = stored.divide(requiredToSustainPop, MC).doubleValue();
+        return clamp(coverage, 0.0, 1.0) * 100.0;
+    }
+
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
     }
 }
