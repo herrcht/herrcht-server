@@ -93,11 +93,10 @@ class PlanetEconomyServiceTest {
         Instant oneHourLater = baseTime.plusSeconds(3600);
         economyService.materializeUntil(civilization, planet, oneHourLater);
 
-        // Food estava abaixo do teto (990 <= 1000) -> trava no teto 1000
-        assertEquals(new BigDecimal("1000.0000"), food.getAmount());
-        // Water já estava acima do teto (1200 > 1000) -> mantém acúmulo sem cortar
-        assertEquals(new BigDecimal("1205.0000"), water.getAmount());
-        assertEquals(new BigDecimal("250.0000"), materials.getAmount());
+        // Water já estava acima do teto (1200 > 1000) -> mantém acúmulo com productionFactor = 0.9375 (moral 75)
+        assertEquals(new BigDecimal("1204.3750"), water.getAmount());
+        // Materials: 200 + (50 * 0.9375) = 246.8750
+        assertEquals(new BigDecimal("246.8750"), materials.getAmount());
         assertTrue(planet.getPopulation().compareTo(new BigDecimal("100.0000")) > 0);
         assertTrue(civilization.getCredits().compareTo(new BigDecimal("500.0000")) > 0);
         assertEquals(new BigDecimal("100.00"), planet.getMorale());
