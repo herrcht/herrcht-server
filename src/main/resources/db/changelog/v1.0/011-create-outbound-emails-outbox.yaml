@@ -27,10 +27,10 @@ databaseChangeLog:
                     nullable: false
               - column:
                   name: text_body
-                  type: clob
+                  type: varchar(65535)
               - column:
                   name: html_body
-                  type: clob
+                  type: varchar(65535)
               - column:
                   name: category
                   type: varchar(100)

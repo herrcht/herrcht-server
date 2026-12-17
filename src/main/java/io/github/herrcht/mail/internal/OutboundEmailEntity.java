@@ -2,6 +2,8 @@ package io.github.herrcht.mail.internal;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -28,12 +30,12 @@ public class OutboundEmailEntity {
     @Column(name = "subject", nullable = false, length = 500)
     private String subject;
 
-    @Lob
-    @Column(name = "text_body")
+    @Column(name = "text_body", nullable = false, columnDefinition = "TEXT")
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     private String textBody;
 
-    @Lob
-    @Column(name = "html_body")
+    @Column(name = "html_body", nullable = false, columnDefinition = "TEXT")
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     private String htmlBody;
 
     @Column(name = "category", length = 100)
