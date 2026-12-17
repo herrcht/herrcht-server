@@ -31,25 +31,35 @@ class BuildingCatalogTest {
 
         assertEquals(BigDecimal.ZERO, farm.scaleLinearExp(new BigDecimal("60"), 0));
         assertEquals(BigDecimal.ZERO, farm.scaleLinearExp(BigDecimal.ZERO, 3));
-        assertEquals(0, farm.scaleEnergy(10, 0));
-        assertEquals(0, farm.scaleEnergy(0, 3));
+        assertEquals(0, BigDecimal.ZERO.compareTo(farm.scaleEnergy(new BigDecimal("10"), 0)));
+        assertEquals(0, BigDecimal.ZERO.compareTo(farm.scaleEnergy(BigDecimal.ZERO, 3)));
+        assertEquals(BigDecimal.ZERO, farm.scaleAdmin(new BigDecimal("10"), 0));
+        assertEquals(BigDecimal.ZERO, farm.scaleAdmin(BigDecimal.ZERO, 3));
     }
 
     @Test
-    @DisplayName("Should scale production, energy, costs and duration accurately")
+    @DisplayName("Should scale production, energy, admin, costs and duration accurately")
     void shouldScaleValuesAndUpgradeRequirements() {
         BuildingCatalog.BuildingSpec factory = catalog.get(BuildingType.MATERIAL_FACTORY);
 
         BigDecimal level1Prod = factory.scaleLinearExp(new BigDecimal("45"), 1);
         BigDecimal level2Prod = factory.scaleLinearExp(new BigDecimal("45"), 2);
-        assertEquals(new BigDecimal("45.0000"), level1Prod);
+        assertEquals(0, new BigDecimal("45").compareTo(level1Prod));
         assertTrue(level2Prod.compareTo(new BigDecimal("100")) > 0);
 
-        assertEquals(10, factory.scaleEnergy(10, 1));
-        assertTrue(factory.scaleEnergy(10, 2) > 20);
+        // Energia em TW com 4 casas decimais
+        BigDecimal level1Energy = factory.scaleEnergy(new BigDecimal("10"), 1);
+        BigDecimal level2Energy = factory.scaleEnergy(new BigDecimal("10"), 2);
+        assertEquals(new BigDecimal("10.0000"), level1Energy);
+        assertTrue(level2Energy.compareTo(new BigDecimal("20.0000")) > 0);
+
+        // Escalonamento administrativo (capacidade e complexidade)
+        BuildingCatalog.BuildingSpec adminCenter = catalog.get(BuildingType.ADMINISTRATIVE_CENTER);
+        assertEquals(0, new BigDecimal("100").compareTo(adminCenter.scaleAdmin(adminCenter.baseAdminCapacity(), 1)));
+        assertTrue(adminCenter.scaleAdmin(adminCenter.baseAdminCapacity(), 2).compareTo(new BigDecimal("200")) > 0);
 
         Map<ResourceType, BigDecimal> costs = factory.upgradeResourceCosts(1, new BigDecimal("0.10"));
-        assertTrue(costs.get(ResourceType.CONSTRUCTION_MATERIALS).compareTo(new BigDecimal("90")) > 0);
+        assertTrue(costs.get(ResourceType.MATERIALS).compareTo(new BigDecimal("90")) > 0);
         assertTrue(costs.get(ResourceType.MINERALS).compareTo(new BigDecimal("35")) > 0);
 
         BigDecimal creditCost = factory.upgradeCreditCost(1, new BigDecimal("0.10"));
@@ -62,15 +72,27 @@ class BuildingCatalogTest {
     }
 
     @Test
-    @DisplayName("Should build catalog from custom GameProperties and ignore unknown resource keys")
+    @DisplayName("Should build catalog from custom GameProperties and sanitize invalid weight sums")
     void shouldBuildFromCustomGameProperties() {
         GameProperties props = new GameProperties();
         props.getEconomy().getRules().setLevelGrowthBase(1.25);
         props.getEconomy().getRules().setAdminCenterSpeedBonusPerLevel(0.10);
         props.getEconomy().getRules().setMinBuildDurationSeconds(7);
+        props.getEconomy().getRules().setMoraleGrowthDivisor(new BigDecimal("80"));
+
+        // Pesos válidos (soma = 1.0)
+        props.getEconomy().getRules().getMoraleWeights().setEnergy(0.20);
+        props.getEconomy().getRules().getMoraleWeights().setFood(0.35);
+        props.getEconomy().getRules().getMoraleWeights().setWater(0.35);
+        props.getEconomy().getRules().getMoraleWeights().setWorkforce(0.10);
+
+        // Soma inválida no productionFactor -> deve restaurar defaults (0.50 / 0.25 / 0.25)
+        props.getEconomy().getRules().getProductionFactor().setBase(new BigDecimal("0.80"));
+        props.getEconomy().getRules().getProductionFactor().setCorruptionWeight(new BigDecimal("0.40"));
+        props.getEconomy().getRules().getProductionFactor().setMoraleWeight(new BigDecimal("0.40"));
 
         GameProperties.BuildingConfig powerPlant = props.getEconomy().getBuildings().get("POWER_PLANT");
-        powerPlant.setBaseEnergyProduction(80);
+        powerPlant.setBaseEnergyProduction(new BigDecimal("80"));
         powerPlant.setBaseResourceCosts(Map.of(
                 "MINERALS", new BigDecimal("50"),
                 "UNKNOWN_RESOURCE", new BigDecimal("999")
@@ -82,9 +104,19 @@ class BuildingCatalogTest {
         assertEquals(1.25, customCatalog.getRules().levelGrowthBase());
         assertEquals(0.10, customCatalog.getRules().adminCenterSpeedBonusPerLevel());
         assertEquals(7, customCatalog.getRules().minBuildDurationSeconds());
+        assertEquals(new BigDecimal("80"), customCatalog.getRules().moraleGrowthDivisor());
+
+        // Valida pesos da moral customizados
+        assertEquals(0.20, customCatalog.getRules().moraleWeights().energy(), 0.0001);
+        assertEquals(0.35, customCatalog.getRules().moraleWeights().food(), 0.0001);
+
+        // Valida fallback do productionFactor
+        assertEquals(0, new BigDecimal("0.50").compareTo(customCatalog.getRules().productionFactor().base()));
+        assertEquals(0, new BigDecimal("0.25").compareTo(customCatalog.getRules().productionFactor().corruptionWeight()));
+        assertEquals(0, new BigDecimal("0.25").compareTo(customCatalog.getRules().productionFactor().moraleWeight()));
 
         BuildingCatalog.BuildingSpec plantSpec = customCatalog.get(BuildingType.POWER_PLANT);
-        assertEquals(80, plantSpec.baseEnergyProduction());
+        assertEquals(new BigDecimal("80.0000"), plantSpec.baseEnergyProduction());
         assertEquals(Map.of(ResourceType.MINERALS, new BigDecimal("50")), plantSpec.baseResourceCosts());
         assertEquals(7L, plantSpec.upgradeDurationSeconds(0, 20, BigDecimal.ZERO, 3.0));
     }

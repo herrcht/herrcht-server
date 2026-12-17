@@ -156,8 +156,8 @@ class GamePropertiesTest {
         invalidWarehouse.setBaseBuildSeconds(0);
         invalidWarehouse.setCostMultiplier(0.8);
         invalidWarehouse.setTimeMultiplier(0.9);
-        invalidWarehouse.setBaseEnergyProduction(-10);
-        invalidWarehouse.setBaseEnergyConsumption(-4);
+        invalidWarehouse.setBaseEnergyProduction(new BigDecimal("-10.0"));
+        invalidWarehouse.setBaseEnergyConsumption(new BigDecimal("-4"));
         invalidWarehouse.setBaseProductionPerHour(null);
         invalidWarehouse.setBaseConsumptionPerHour(Map.of());
         invalidWarehouse.setBaseStorageBonus(new BigDecimal("-100"));
@@ -182,8 +182,8 @@ class GamePropertiesTest {
         assertEquals(25, warehouse.getBaseBuildSeconds());
         assertEquals(1.48, warehouse.getCostMultiplier());
         assertEquals(1.30, warehouse.getTimeMultiplier());
-        assertEquals(0, warehouse.getBaseEnergyProduction());
-        assertEquals(0, warehouse.getBaseEnergyConsumption());
+        assertEquals(0, warehouse.getBaseEnergyProduction().compareTo(BigDecimal.ZERO));
+        assertEquals(0, warehouse.getBaseEnergyConsumption().compareTo(BigDecimal.ZERO));
         assertEquals(BigDecimal.ZERO, warehouse.getBaseStorageBonus());
         assertEquals(BigDecimal.ZERO, warehouse.getBaseHousingBonus());
         assertEquals(BigDecimal.ZERO, warehouse.getBaseJobSlots());

@@ -3,6 +3,7 @@ package io.github.herrcht.game.domain;
 public enum ResourceType {
     FOOD,
     WATER,
-    CONSTRUCTION_MATERIALS,
-    MINERALS
+    MATERIALS,
+    MINERALS,
+    MANUFACTURED_PRODUCTS
 }

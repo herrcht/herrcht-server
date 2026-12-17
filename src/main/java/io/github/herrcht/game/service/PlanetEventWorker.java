@@ -7,6 +7,7 @@ import io.github.herrcht.game.domain.ScheduledEvent;
 import io.github.herrcht.game.repository.CivilizationRepository;
 import io.github.herrcht.game.repository.PlanetRepository;
 import io.github.herrcht.game.repository.ScheduledEventRepository;
+import io.github.herrcht.shared.startup.ServerReadinessService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,19 +25,24 @@ public class PlanetEventWorker {
     private final PlanetRepository planetRepository;
     private final CivilizationRepository civilizationRepository;
     private final PlanetService planetService;
+    private final ServerReadinessService readinessService;
 
     public PlanetEventWorker(ScheduledEventRepository eventRepository,
                              PlanetRepository planetRepository,
                              CivilizationRepository civilizationRepository,
-                             PlanetService planetService) {
+                             PlanetService planetService, ServerReadinessService readinessService) {
         this.eventRepository = eventRepository;
         this.planetRepository = planetRepository;
         this.civilizationRepository = civilizationRepository;
         this.planetService = planetService;
+        this.readinessService = readinessService;
     }
 
     @Scheduled(fixedDelayString = "${herrcht.game.event-poll-ms:5000}")
     public void processDueEvents() {
+        if (!readinessService.isReady()) {
+            return;
+        }
         Instant now = Instant.now();
         List<ScheduledEvent> dueEvents = eventRepository
                 .findAllByStatusAndExecuteAtLessThanEqualOrderByExecuteAtAsc(EventStatus.PENDING, now);

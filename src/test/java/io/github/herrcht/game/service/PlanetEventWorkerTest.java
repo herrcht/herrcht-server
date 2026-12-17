@@ -4,6 +4,7 @@ import io.github.herrcht.game.domain.*;
 import io.github.herrcht.game.repository.CivilizationRepository;
 import io.github.herrcht.game.repository.PlanetRepository;
 import io.github.herrcht.game.repository.ScheduledEventRepository;
+import io.github.herrcht.shared.startup.ServerReadinessService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,17 +30,31 @@ class PlanetEventWorkerTest {
     @Mock private PlanetRepository planetRepository;
     @Mock private CivilizationRepository civilizationRepository;
     @Mock private PlanetService planetService;
+    @Mock private ServerReadinessService readinessService;
 
     private PlanetEventWorker worker;
 
     @BeforeEach
     void setUp() {
-        worker = new PlanetEventWorker(eventRepository, planetRepository, civilizationRepository, planetService);
+        worker = new PlanetEventWorker(
+                eventRepository, planetRepository, civilizationRepository, planetService, readinessService
+        );
+    }
+
+    @Test
+    @DisplayName("Should skip polling when server is not ready yet")
+    void shouldSkipWhenServerIsNotReady() {
+        when(readinessService.isReady()).thenReturn(false);
+
+        worker.processDueEvents();
+
+        verifyNoInteractions(eventRepository, planetRepository, civilizationRepository, planetService);
     }
 
     @Test
     @DisplayName("Should process valid due events, cancel orphaned events, skip missing civilizations and isolate errors")
     void shouldProcessAllWorkerBranches() {
+        when(readinessService.isReady()).thenReturn(true);
         Instant now = Instant.now();
 
         UUID validPlanetId = UUID.randomUUID();
@@ -78,7 +93,9 @@ class PlanetEventWorkerTest {
         worker.processDueEvents();
 
         assertEquals(EventStatus.CANCELLED, orphanedEvent.getStatus());
+        assertEquals(EventStatus.CANCELLED, missingCivEvent.getStatus());
         verify(eventRepository).save(orphanedEvent);
+        verify(eventRepository).save(missingCivEvent);
         verify(planetService, times(1)).processSingleEvent(validCiv, validPlanet, validEvent);
     }
 }

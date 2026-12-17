@@ -25,3 +25,7 @@ databaseChangeLog:
       file: db/changelog/v1.0/011-create-outbound-emails-outbox.yaml
   - include:
       file: db/changelog/v1.0/012-create-account-security-tokens.yaml
+  - include:
+      file: db/changelog/v1.0/013-rename-construction-materials-to-materials.yaml
+  - include:
+      file: db/changelog/v1.0/014-alter-planet-corruption-scale.yaml

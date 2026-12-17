@@ -13,15 +13,18 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 /**
- * Motor econômico planetário baseado em Lazy Evaluation.
- * Calcula produção, consumo, energia, força de trabalho, população, moral e
- * agenda eventos exatos de escassez (RESOURCE_DEPLETED) sem depender de ticks periódicos.
+ * Motor econômico planetário baseado em Lazy Evaluation orientada a eventos.
+ *
+ * <p>Responsabilidades principais:</p>
+ * <ul>
+ *   <li>Resolver a cadeia produtiva em 4 camadas ({@code energia × insumo × fator de produção}).</li>
+ *   <li>Atualizar estoques, créditos, população e moral utilizando os pesos de {@link GameProperties}.</li>
+ *   <li>Criar recursos avançados sob demanda (JIT) quando passam a ser produzidos ou consumidos.</li>
+ *   <li>Agendar o próximo evento exato de escassez ({@code RESOURCE_DEPLETED}) para disparar colapsos parciais.</li>
+ * </ul>
  */
 @Service
 @Slf4j
@@ -30,22 +33,24 @@ public class PlanetEconomyService {
     private static final MathContext MC = new MathContext(16, RoundingMode.HALF_UP);
     private static final BigDecimal SECONDS_PER_HOUR = new BigDecimal("3600");
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
-    private static final BigDecimal MORALE_GROWTH_DIVISOR = new BigDecimal("75");
 
-    // --- Pesos da média ponderada da moral (soma = 1.0) ---
-    private static final double MORALE_WEIGHT_ENERGY = 0.25;
-    private static final double MORALE_WEIGHT_FOOD = 0.30;
-    private static final double MORALE_WEIGHT_WATER = 0.30;
-    private static final double MORALE_WEIGHT_WORKFORCE = 0.15;
+    /**
+     * Ordem topológica fixa das camadas da cadeia produtiva (DAG sem ciclos).
+     */
+    private static final List<BuildingType> PRODUCTION_CHAIN_ORDER = List.of(
+            BuildingType.WATER_TREATMENT_PLANT, // Camada 1: WATER
+            BuildingType.HYDROPONIC_FARM,       // Camada 2: FOOD (requer WATER)
+            BuildingType.MINING_COMPLEX,        // Camada 2: MINERALS (requer WATER)
+            BuildingType.MATERIAL_FACTORY,      // Camada 3a: MATERIALS (requer MINERALS, WATER)
+            BuildingType.INDUSTRY               // Camada 3b: MANUFACTURED_PRODUCTS (requer MATERIALS, WATER)
+    );
 
-    // --- Fragmentação do fator de produção (soma = 1.0) ---
-    // Piso de 50% evita "espiral da morte"; corrupção 100% remove apenas 25% da produção
-    // (mantendo intactas as penalidades de custo e tempo de obra).
-    private static final BigDecimal PROD_FACTOR_BASE = new BigDecimal("0.50");
-    private static final BigDecimal PROD_FACTOR_CORRUPTION_WEIGHT = new BigDecimal("0.25");
-    private static final BigDecimal PROD_FACTOR_MORALE_WEIGHT = new BigDecimal("0.25");
-
-    public record EnergyBalance(int production, int consumption, int net, double efficiency) {}
+    public record EnergyBalance(
+            BigDecimal production,
+            BigDecimal consumption,
+            BigDecimal net,
+            double efficiency
+    ) {}
 
     public record WorkforceSummary(
             BigDecimal housingCapacity,
@@ -54,6 +59,30 @@ public class PlanetEconomyService {
             double employmentRate,
             BigDecimal grossCreditsPerHour,
             BigDecimal netCreditsPerHour
+    ) {}
+
+    /**
+     * Resultado consolidado da cadeia produtiva em um instante específico.
+     */
+    public record ChainResolution(
+            Map<ResourceType, BigDecimal> effectiveProductionPerHour,
+            Map<ResourceType, BigDecimal> totalConsumptionPerHour,
+            Map<ResourceType, BigDecimal> supplyRatios
+    ) {}
+
+    /**
+     * Balanço administrativo do planeta.
+     *
+     * <ul>
+     *   <li>{@code capacity}: somatória da capacidade administrativa (ex.: {@code ADMINISTRATIVE_CENTER}).</li>
+     *   <li>{@code complexity}: somatória da complexidade administrativa das demais construções.</li>
+     *   <li>{@code efficiency}: razão {@code clamp(capacity / complexity, 0.0, 1.0)} (1.0 se complexidade == 0).</li>
+     * </ul>
+     */
+    public record AdministrativeBalance(
+            BigDecimal capacity,
+            BigDecimal complexity,
+            BigDecimal efficiency
     ) {}
 
     private final BuildingCatalog catalog;
@@ -101,16 +130,24 @@ public class PlanetEconomyService {
 
         BigDecimal elapsedHours = calculateElapsedHours(lastUpdate, targetTime, effectiveAcceleration);
         Map<BuildingType, Integer> levels = loadBuildingLevels(planet.getId());
-        List<PlanetResource> resources = resourceRepository.findAllByPlanetId(planet.getId());
+        List<PlanetResource> resources = new ArrayList<>(resourceRepository.findAllByPlanetId(planet.getId()));
+
+        // 1. Atualiza corrupção com base nos níveis atuais antes de calcular o fator de produção
+        planet.setCorruption(calculateCorruption(levels));
 
         // Eficiência energética e fator social/administrativo (base + corrupção + moral)
         EnergyBalance energy = calculateEnergyBalance(levels);
         BigDecimal energyEfficiency = BigDecimal.valueOf(energy.efficiency());
         BigDecimal productionFactor = calculateProductionFactor(planet);
 
-        // Atualiza estoques dos recursos físicos
+        // Resolve a cadeia produtiva considerando os estoques atuais
+        Map<ResourceType, BigDecimal> currentAmounts = indexAmountsByType(resources);
+        ChainResolution chain = resolveProductionChain(
+                planet, levels, currentAmounts, energyEfficiency, productionFactor
+        );
+
         Map<ResourceType, PlanetResource> resourceMap = applyResourceDeltas(
-                civilization, planet, resources, energyEfficiency, productionFactor, elapsedHours
+                civilization, planet, resources, chain, energyEfficiency, productionFactor, elapsedHours
         );
 
         // Credita a arrecadação líquida gerada pela força de trabalho no período
@@ -150,18 +187,19 @@ public class PlanetEconomyService {
     private Map<ResourceType, PlanetResource> applyResourceDeltas(Civilization civilization,
                                                                   Planet planet,
                                                                   List<PlanetResource> resources,
+                                                                  ChainResolution chain,
                                                                   BigDecimal energyEfficiency,
                                                                   BigDecimal productionFactor,
                                                                   BigDecimal elapsedHours) {
         Map<ResourceType, PlanetResource> resourceMap = new EnumMap<>(ResourceType.class);
 
         for (PlanetResource res : resources) {
-            resourceMap.put(res.getResourceType(), res);
+            ResourceType type = res.getResourceType();
+            resourceMap.put(type, res);
             BigDecimal previousAmount = res.getAmount();
 
-            BigDecimal effectiveProduction = res.getProductionPerHour()
-                    .multiply(energyEfficiency, MC)
-                    .multiply(productionFactor, MC);
+            BigDecimal effectiveProduction = chain.effectiveProductionPerHour()
+                    .getOrDefault(type, BigDecimal.ZERO);
             BigDecimal netPerHour = effectiveProduction.subtract(res.getConsumptionPerHour(), MC);
             BigDecimal delta = netPerHour.multiply(elapsedHours, MC);
 
@@ -176,11 +214,11 @@ public class PlanetEconomyService {
 
             if (previousAmount.compareTo(BigDecimal.ZERO) > 0 && res.getAmount().compareTo(BigDecimal.ZERO) == 0) {
                 log.warn("Economy audit [RESOURCE_DEPLETED]: userId={}, planetId={}, resource={}, "
-                                + "previousAmount={}, productionPerHour={}, consumptionPerHour={}, "
-                                + "energyEfficiency={}, productionFactor={}",
-                        civilization.getUserId(), planet.getId(), res.getResourceType(),
-                        previousAmount, res.getProductionPerHour(), res.getConsumptionPerHour(),
-                        energyEfficiency, productionFactor);
+                                + "previousAmount={}, effectiveProductionPerHour={}, consumptionPerHour={}, "
+                                + "energyEfficiency={}, productionFactor={}, supplyRatio={}",
+                        civilization.getUserId(), planet.getId(), type,
+                        previousAmount, effectiveProduction, res.getConsumptionPerHour(),
+                        energyEfficiency, productionFactor, chain.supplyRatios().get(type));
             }
         }
 
@@ -188,7 +226,99 @@ public class PlanetEconomyService {
     }
 
     // =========================================================================
-    // 2. Taxas Horárias e Armazenamento
+    // 2. Resolução da Cadeia Produtiva em 4 Camadas (Colapso Proporcional)
+    // =========================================================================
+
+    /**
+     * Calcula a produção efetiva por hora de cada recurso respeitando as 4 camadas da cadeia:
+     * <ul>
+     *   <li>Se o insumo tem estoque ({@code amount > 0}), sua disponibilidade é 1.0 (100%).</li>
+     *   <li>Se o insumo está zerado ({@code amount == 0}), sua disponibilidade cai proporcionalmente
+     *       para {@code clamp(produçãoEfetiva / consumoTotal, 0.0, 1.0)}.</li>
+     *   <li>Para edifícios com múltiplos insumos, o gargalo é o menor fator ({@code min}).</li>
+     * </ul>
+     */
+    public ChainResolution resolveProductionChain(Planet planet,
+                                                  Map<BuildingType, Integer> levels,
+                                                  Map<ResourceType, BigDecimal> currentAmounts,
+                                                  BigDecimal energyEfficiency,
+                                                  BigDecimal productionFactor) {
+        GameProperties.EconomyRulesConfig rules = gameProperties.getEconomy().getRules();
+
+        Map<ResourceType, BigDecimal> totalCons = new EnumMap<>(ResourceType.class);
+        Map<ResourceType, BigDecimal> effectiveProd = new EnumMap<>(ResourceType.class);
+        Map<ResourceType, BigDecimal> supplyRatios = new EnumMap<>(ResourceType.class);
+
+        for (ResourceType type : ResourceType.values()) {
+            totalCons.put(type, BigDecimal.ZERO);
+            effectiveProd.put(type, BigDecimal.ZERO);
+            supplyRatios.put(type, BigDecimal.ONE);
+        }
+
+        // 1. Consumo total esperado (construções + população)
+        for (Map.Entry<BuildingType, Integer> entry : levels.entrySet()) {
+            int level = entry.getValue();
+            if (level <= 0) continue;
+            BuildingCatalog.BuildingSpec spec = catalog.get(entry.getKey());
+            spec.baseConsumptionPerHour().forEach((res, base) ->
+                    totalCons.merge(res, spec.scaleLinearExp(base, level), BigDecimal::add));
+        }
+
+        BigDecimal pop = planet.getPopulation();
+        totalCons.merge(ResourceType.FOOD, pop.multiply(rules.getFoodPerCapitaPerHour(), MC), BigDecimal::add);
+        totalCons.merge(ResourceType.WATER, pop.multiply(rules.getWaterPerCapitaPerHour(), MC), BigDecimal::add);
+
+        // 2. Passada única em ordem topológica (Camada 1 -> Camada 2 -> Camada 3a -> Camada 3b)
+        for (BuildingType type : PRODUCTION_CHAIN_ORDER) {
+            int level = levels.getOrDefault(type, 0);
+            if (level <= 0) continue;
+
+            BuildingCatalog.BuildingSpec spec = catalog.get(type);
+
+            BigDecimal inputFactor = BigDecimal.ONE;
+            for (ResourceType inputRes : spec.baseConsumptionPerHour().keySet()) {
+                BigDecimal ratio = computeSupplyRatio(inputRes, currentAmounts, effectiveProd, totalCons);
+                supplyRatios.put(inputRes, ratio);
+                inputFactor = inputFactor.min(ratio);
+            }
+
+            BigDecimal finalMultiplier = energyEfficiency
+                    .multiply(inputFactor, MC)
+                    .multiply(productionFactor, MC);
+
+            spec.baseProductionPerHour().forEach((outRes, base) -> {
+                BigDecimal baseScaled = spec.scaleLinearExp(base, level);
+                BigDecimal produced = baseScaled.multiply(finalMultiplier, MC);
+                effectiveProd.merge(outRes, produced, BigDecimal::add);
+            });
+        }
+
+        // 3. Atualiza também a razão de suprimento dos recursos finais
+        for (ResourceType type : ResourceType.values()) {
+            supplyRatios.put(type, computeSupplyRatio(type, currentAmounts, effectiveProd, totalCons));
+        }
+
+        return new ChainResolution(effectiveProd, totalCons, supplyRatios);
+    }
+
+    private BigDecimal computeSupplyRatio(ResourceType res,
+                                          Map<ResourceType, BigDecimal> currentAmounts,
+                                          Map<ResourceType, BigDecimal> effectiveProd,
+                                          Map<ResourceType, BigDecimal> totalCons) {
+        BigDecimal stored = currentAmounts.getOrDefault(res, BigDecimal.ZERO);
+        if (stored.compareTo(BigDecimal.ZERO) > 0) {
+            return BigDecimal.ONE;
+        }
+        BigDecimal needed = totalCons.getOrDefault(res, BigDecimal.ZERO);
+        if (needed.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ONE;
+        }
+        BigDecimal produced = effectiveProd.getOrDefault(res, BigDecimal.ZERO);
+        return clamp(produced.divide(needed, MC), BigDecimal.ZERO, BigDecimal.ONE);
+    }
+
+    // =========================================================================
+    // 3. Taxas Horárias e Criação JIT de Recursos
     // =========================================================================
 
     /**
@@ -196,7 +326,8 @@ public class PlanetEconomyService {
      */
     public void recalculateRates(Planet planet) {
         Map<BuildingType, Integer> levels = loadBuildingLevels(planet.getId());
-        List<PlanetResource> resources = resourceRepository.findAllByPlanetId(planet.getId());
+        planet.setCorruption(calculateCorruption(levels));
+        List<PlanetResource> resources = new ArrayList<>(resourceRepository.findAllByPlanetId(planet.getId()));
         recalculateRates(planet, resources, levels);
         resourceRepository.saveAll(resources);
     }
@@ -236,16 +367,42 @@ public class PlanetEconomyService {
                 .max(rules.getMinStorageCapacity())
                 .setScale(4, RoundingMode.HALF_UP);
 
+        Map<ResourceType, PlanetResource> existingByType = new EnumMap<>(ResourceType.class);
         for (PlanetResource res : resources) {
-            ResourceType type = res.getResourceType();
-            res.setProductionPerHour(totalProd.get(type).setScale(4, RoundingMode.HALF_UP));
-            res.setConsumptionPerHour(totalCons.get(type).setScale(4, RoundingMode.HALF_UP));
-            res.setStorageCapacity(effectiveStorage);
+            existingByType.put(res.getResourceType(), res);
+        }
+
+        // Criação JIT: insere o recurso apenas quando passar a ter produção ou consumo > 0
+        for (ResourceType type : ResourceType.values()) {
+            BigDecimal prod = totalProd.get(type);
+            BigDecimal cons = totalCons.get(type);
+            boolean active = prod.compareTo(BigDecimal.ZERO) > 0 || cons.compareTo(BigDecimal.ZERO) > 0;
+
+            PlanetResource res = existingByType.get(type);
+            if (res == null && active) {
+                res = new PlanetResource(
+                        UUID.randomUUID(),
+                        planet.getId(),
+                        type,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        effectiveStorage
+                );
+                resources.add(res);
+                existingByType.put(type, res);
+            }
+
+            if (res != null) {
+                res.setProductionPerHour(prod.setScale(4, RoundingMode.HALF_UP));
+                res.setConsumptionPerHour(cons.setScale(4, RoundingMode.HALF_UP));
+                res.setStorageCapacity(effectiveStorage);
+            }
         }
     }
 
     // =========================================================================
-    // 3. Agendamento Exato de Escassez (RESOURCE_DEPLETED)
+    // 4. Agendamento Exato de Escassez (RESOURCE_DEPLETED)
     // =========================================================================
 
     /**
@@ -275,6 +432,11 @@ public class PlanetEconomyService {
         BigDecimal productionFactor = calculateProductionFactor(planet);
         List<PlanetResource> resources = resourceRepository.findAllByPlanetId(planet.getId());
 
+        Map<ResourceType, BigDecimal> currentAmounts = indexAmountsByType(resources);
+        ChainResolution chain = resolveProductionChain(
+                planet, levels, currentAmounts, energyEfficiency, productionFactor
+        );
+
         Instant earliestDepletion = null;
         ResourceType depletedResource = null;
 
@@ -283,9 +445,8 @@ public class PlanetEconomyService {
                 continue;
             }
 
-            BigDecimal effectiveProduction = res.getProductionPerHour()
-                    .multiply(energyEfficiency, MC)
-                    .multiply(productionFactor, MC);
+            BigDecimal effectiveProduction = chain.effectiveProductionPerHour()
+                    .getOrDefault(res.getResourceType(), BigDecimal.ZERO);
             BigDecimal netPerHour = effectiveProduction.subtract(res.getConsumptionPerHour(), MC);
 
             if (netPerHour.compareTo(BigDecimal.ZERO) < 0) {
@@ -318,30 +479,35 @@ public class PlanetEconomyService {
     }
 
     // =========================================================================
-    // 4. Energia, Força de Trabalho e Fator de Produção
+    // 5. Energia (sem piso mínimo), Força de Trabalho e Fator de Produção
     // =========================================================================
 
     public EnergyBalance calculateEnergyBalance(Map<BuildingType, Integer> levels) {
-        double minEfficiency = gameProperties.getEconomy().getRules().getMinEnergyEfficiency();
-        int prod = 0;
-        int cons = 0;
+        BigDecimal prod = BigDecimal.ZERO;
+        BigDecimal cons = BigDecimal.ZERO;
 
         for (Map.Entry<BuildingType, Integer> entry : levels.entrySet()) {
             int level = entry.getValue();
             if (level <= 0) continue;
 
             BuildingCatalog.BuildingSpec spec = catalog.get(entry.getKey());
-            prod += spec.scaleEnergy(spec.baseEnergyProduction(), level);
-            cons += spec.scaleEnergy(spec.baseEnergyConsumption(), level);
+            prod = prod.add(spec.scaleEnergy(spec.baseEnergyProduction(), level), MC);
+            cons = cons.add(spec.scaleEnergy(spec.baseEnergyConsumption(), level), MC);
         }
 
-        int net = prod - cons;
+        BigDecimal net = prod.subtract(cons, MC);
         double efficiency = 1.0;
-        if (net < 0 && cons > 0) {
-            efficiency = Math.max(minEfficiency, (double) prod / (double) cons);
+        if (net.compareTo(BigDecimal.ZERO) < 0 && cons.compareTo(BigDecimal.ZERO) > 0) {
+            // Sem piso artificial: se prod == 0, efficiency == 0.0 (paralisação total)
+            efficiency = clamp(prod.divide(cons, MC).doubleValue(), 0.0, 1.0);
         }
 
-        return new EnergyBalance(prod, cons, net, efficiency);
+        return new EnergyBalance(
+                prod.setScale(4, RoundingMode.HALF_UP),
+                cons.setScale(4, RoundingMode.HALF_UP),
+                net.setScale(4, RoundingMode.HALF_UP),
+                efficiency
+        );
     }
 
     public WorkforceSummary calculateWorkforce(Planet planet, Map<BuildingType, Integer> levels) {
@@ -394,27 +560,25 @@ public class PlanetEconomyService {
     }
 
     /**
-     * Calcula o multiplicador global de produção do planeta (intervalo [0.50, 1.00]):
-     * <ul>
-     *   <li>50% base fixa (garante piso mínimo mesmo em colapso total);</li>
-     *   <li>25% proporcional à ausência de corrupção (1 - corrupção);</li>
-     *   <li>25% proporcional à moral atual (moral / 100).</li>
-     * </ul>
+     * Calcula o fator global de produção usando os pesos configurados em {@link GameProperties}.
+     * Por padrão: 50% base + 25% ausência de corrupção + 25% moral.
      */
-    private BigDecimal calculateProductionFactor(Planet planet) {
+    public BigDecimal calculateProductionFactor(Planet planet) {
+        GameProperties.ProductionFactorConfig pf = gameProperties.getEconomy().getRules().getProductionFactor();
+
         BigDecimal corruption = planet.getCorruption() != null ? planet.getCorruption() : BigDecimal.ZERO;
         BigDecimal absenceOfCorruption = clamp(BigDecimal.ONE.subtract(corruption, MC), BigDecimal.ZERO, BigDecimal.ONE);
-        BigDecimal corruptionPart = PROD_FACTOR_CORRUPTION_WEIGHT.multiply(absenceOfCorruption, MC);
+        BigDecimal corruptionPart = pf.getCorruptionWeight().multiply(absenceOfCorruption, MC);
 
         BigDecimal morale = planet.getMorale() != null ? planet.getMorale() : BigDecimal.ZERO;
         BigDecimal moraleRatio = clamp(morale.divide(ONE_HUNDRED, MC), BigDecimal.ZERO, BigDecimal.ONE);
-        BigDecimal moralePart = PROD_FACTOR_MORALE_WEIGHT.multiply(moraleRatio, MC);
+        BigDecimal moralePart = pf.getMoraleWeight().multiply(moraleRatio, MC);
 
-        return PROD_FACTOR_BASE.add(corruptionPart, MC).add(moralePart, MC);
+        return pf.getBase().add(corruptionPart, MC).add(moralePart, MC);
     }
 
     // =========================================================================
-    // 5. População e Moral (Média Ponderada)
+    // 6. População e Moral (Média Ponderada configurável via GameProperties)
     // =========================================================================
 
     private void updatePopulationAndMorale(Planet planet,
@@ -435,7 +599,7 @@ public class PlanetEconomyService {
 
         // Crescimento ou decaimento demográfico
         if (hasFood && hasWater && pop.compareTo(housingCap) < 0) {
-            BigDecimal moraleMultiplier = planet.getMorale().divide(MORALE_GROWTH_DIVISOR, MC);
+            BigDecimal moraleMultiplier = planet.getMorale().divide(rules.getMoraleGrowthDivisor(), MC);
             BigDecimal growth = pop.multiply(rules.getBasePopGrowthPerHour(), MC)
                     .multiply(moraleMultiplier, MC)
                     .multiply(elapsedHours, MC);
@@ -454,12 +618,6 @@ public class PlanetEconomyService {
 
     /**
      * Calcula a moral do planeta (0 a 100) como média ponderada de 4 pilares:
-     * <ol>
-     *   <li>Energia (25%): cobertura da produção sobre o consumo necessário;</li>
-     *   <li>Comida (30%): estoque atual em relação à necessidade horária da população;</li>
-     *   <li>Água (30%): estoque atual em relação à necessidade horária da população;</li>
-     *   <li>Emprego (15%): taxa de ocupação das vagas pela população.</li>
-     * </ol>
      */
     private double calculateWeightedMorale(BigDecimal population,
                                            PlanetResource food,
@@ -477,24 +635,21 @@ public class PlanetEconomyService {
 
         double workforceScore = clamp(workforce.employmentRate(), 0.0, 1.0) * 100.0;
 
-        double weightedAverage = (energyScore * MORALE_WEIGHT_ENERGY)
-                + (foodScore * MORALE_WEIGHT_FOOD)
-                + (waterScore * MORALE_WEIGHT_WATER)
-                + (workforceScore * MORALE_WEIGHT_WORKFORCE);
+        GameProperties.MoraleWeightsConfig weights = rules.getMoraleWeights();
+        double weightedAverage = (energyScore * weights.getEnergy())
+                + (foodScore * weights.getFood())
+                + (waterScore * weights.getWater())
+                + (workforceScore * weights.getWorkforce());
 
         return clamp(weightedAverage, 0.0, 100.0);
     }
 
-    /**
-     * Nota energética (0 a 100): 100 se não há consumo ou se o saldo for positivo/nulo;
-     * em déficit, proporcional ao percentual da demanda atendida.
-     */
     private double calculateEnergyScore(EnergyBalance energy) {
-        int required = energy.consumption();
-        if (required <= 0 || energy.net() >= 0) {
+        BigDecimal required = energy.consumption();
+        if (required.compareTo(BigDecimal.ZERO) <= 0 || energy.net().compareTo(BigDecimal.ZERO) >= 0) {
             return 100.0;
         }
-        double coverage = (double) energy.production() / (double) required;
+        double coverage = energy.production().divide(required, MC).doubleValue();
         return clamp(coverage, 0.0, 1.0) * 100.0;
     }
 
@@ -515,8 +670,51 @@ public class PlanetEconomyService {
     }
 
     // =========================================================================
-    // 6. Utilitários
+    // 7. Utilitários
     // =========================================================================
+
+    /**
+     * Calcula a capacidade administrativa total, a complexidade total e a
+     * eficiência administrativa do planeta (entre 0.0 e 1.0).
+     */
+    public AdministrativeBalance calculateAdministrativeBalance(Map<BuildingType, Integer> levels) {
+        BigDecimal totalCapacity = BigDecimal.ZERO;
+        BigDecimal totalComplexity = BigDecimal.ZERO;
+
+        for (Map.Entry<BuildingType, Integer> entry : levels.entrySet()) {
+            int level = entry.getValue();
+            if (level <= 0) continue;
+
+            BuildingCatalog.BuildingSpec spec = catalog.get(entry.getKey());
+            totalCapacity = totalCapacity.add(spec.scaleAdmin(spec.baseAdminCapacity(), level), MC);
+            totalComplexity = totalComplexity.add(spec.scaleAdmin(spec.baseAdminComplexity(), level), MC);
+        }
+
+        BigDecimal efficiency = BigDecimal.ONE;
+        if (totalComplexity.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal ratio = totalCapacity.divide(totalComplexity, MC);
+            efficiency = clamp(ratio, BigDecimal.ZERO, BigDecimal.ONE);
+        }
+
+        return new AdministrativeBalance(
+                totalCapacity.setScale(4, RoundingMode.HALF_UP),
+                totalComplexity.setScale(4, RoundingMode.HALF_UP),
+                efficiency.setScale(4, RoundingMode.HALF_UP)
+        );
+    }
+
+    /**
+     * Calcula a corrupção do planeta.
+     *
+     * <p>Por enquanto, definida de forma inversamente proporcional à eficiência
+     * administrativa ({@code 1.0 - eficiência}). Quanto maior a eficiência,
+     * menor a corrupção e maior o bônus em {@link #calculateProductionFactor(Planet)}.</p>
+     */
+    public BigDecimal calculateCorruption(Map<BuildingType, Integer> levels) {
+        BigDecimal adminEfficiency = calculateAdministrativeBalance(levels).efficiency();
+        return clamp(BigDecimal.ONE.subtract(adminEfficiency, MC), BigDecimal.ZERO, BigDecimal.ONE)
+                .setScale(4, RoundingMode.HALF_UP);
+    }
 
     public Map<BuildingType, Integer> loadBuildingLevels(UUID planetId) {
         Map<BuildingType, Integer> levels = new EnumMap<>(BuildingType.class);
@@ -527,6 +725,14 @@ public class PlanetEconomyService {
             levels.put(b.getBuildingType(), b.getLevel());
         }
         return levels;
+    }
+
+    private static Map<ResourceType, BigDecimal> indexAmountsByType(List<PlanetResource> resources) {
+        Map<ResourceType, BigDecimal> amounts = new EnumMap<>(ResourceType.class);
+        for (PlanetResource res : resources) {
+            amounts.put(res.getResourceType(), res.getAmount());
+        }
+        return amounts;
     }
 
     private static double clamp(double value, double min, double max) {

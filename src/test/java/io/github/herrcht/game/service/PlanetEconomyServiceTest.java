@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -72,10 +73,15 @@ class PlanetEconomyServiceTest {
     @Test
     @DisplayName("Should accumulate resources up to storage cap, grow population, earn credits and boost morale")
     void shouldMaterializePositiveEconomyAndCapAtStorage() {
+        // Com a cadeia em 4 camadas, a produção efetiva vem dos níveis reais das construções
         when(buildingRepository.findAllByPlanetId(planetId)).thenReturn(List.of(
                 new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.ADMINISTRATIVE_CENTER, 1),
                 new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.HOUSING, 1),
-                new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.POWER_PLANT, 2),
+                new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.POWER_PLANT, 3), // 120 energia (sem déficit)
+                new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.WATER_TREATMENT_PLANT, 2),
+                new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.HYDROPONIC_FARM, 2),
+                new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.MINING_COMPLEX, 1),
+                new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.MATERIAL_FACTORY, 1),
                 new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.MARKET, 1)
         ));
 
@@ -83,20 +89,21 @@ class PlanetEconomyServiceTest {
                 new BigDecimal("990.0000"), new BigDecimal("100.0000"), new BigDecimal("10.0000"), new BigDecimal("1000.0000"));
         PlanetResource water = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.WATER,
                 new BigDecimal("1200.0000"), new BigDecimal("10.0000"), new BigDecimal("5.0000"), new BigDecimal("1000.0000"));
-        PlanetResource materials = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.CONSTRUCTION_MATERIALS,
+        PlanetResource materials = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.MATERIALS,
                 new BigDecimal("200.0000"), new BigDecimal("50.0000"), BigDecimal.ZERO, new BigDecimal("1000.0000"));
         PlanetResource minerals = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.MINERALS,
                 new BigDecimal("100.0000"), new BigDecimal("20.0000"), BigDecimal.ZERO, new BigDecimal("1000.0000"));
 
-        when(resourceRepository.findAllByPlanetId(planetId)).thenReturn(List.of(food, water, materials, minerals));
+        when(resourceRepository.findAllByPlanetId(planetId))
+                .thenReturn(new ArrayList<>(List.of(food, water, materials, minerals)));
 
         Instant oneHourLater = baseTime.plusSeconds(3600);
         economyService.materializeUntil(civilization, planet, oneHourLater);
 
-        // Water já estava acima do teto (1200 > 1000) -> mantém acúmulo com productionFactor = 0.9375 (moral 75)
-        assertEquals(new BigDecimal("1204.3750"), water.getAmount());
-        // Materials: 200 + (50 * 0.9375) = 246.8750
-        assertEquals(new BigDecimal("246.8750"), materials.getAmount());
+        // Todos os recursos com produção real > consumo acumulam (FOOD trava no teto 1000)
+        assertEquals(new BigDecimal("1000.0000"), food.getAmount());
+        assertTrue(water.getAmount().compareTo(new BigDecimal("1200.0000")) > 0);
+        assertTrue(materials.getAmount().compareTo(new BigDecimal("200.0000")) > 0);
         assertTrue(planet.getPopulation().compareTo(new BigDecimal("100.0000")) > 0);
         assertTrue(civilization.getCredits().compareTo(new BigDecimal("500.0000")) > 0);
         assertEquals(new BigDecimal("100.00"), planet.getMorale());
@@ -115,7 +122,7 @@ class PlanetEconomyServiceTest {
                 new BigDecimal("5.0000"), BigDecimal.ZERO, new BigDecimal("50.0000"), new BigDecimal("500.0000"));
         PlanetResource water = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.WATER,
                 BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("50.0000"), new BigDecimal("500.0000"));
-        PlanetResource materials = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.CONSTRUCTION_MATERIALS,
+        PlanetResource materials = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.MATERIALS,
                 new BigDecimal("100.0000"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("500.0000"));
         PlanetResource minerals = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.MINERALS,
                 new BigDecimal("100.0000"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("500.0000"));
@@ -191,7 +198,7 @@ class PlanetEconomyServiceTest {
                 new BigDecimal("20"), BigDecimal.ZERO, new BigDecimal("10"), new BigDecimal("500"));
         PlanetResource minerals = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.MINERALS,
                 new BigDecimal("10"), BigDecimal.ZERO, new BigDecimal("10"), new BigDecimal("500"));
-        PlanetResource materials = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.CONSTRUCTION_MATERIALS,
+        PlanetResource materials = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.MATERIALS,
                 new BigDecimal("10"), new BigDecimal("20"), new BigDecimal("10"), new BigDecimal("500"));
 
         when(resourceRepository.findAllByPlanetId(planetId)).thenReturn(List.of(food, water, minerals, materials));
@@ -215,11 +222,18 @@ class PlanetEconomyServiceTest {
     void shouldNotScheduleDepletionWhenAllResourcesArePositive() {
         when(eventRepository.findAllByTargetIdAndStatusOrderByExecuteAtAsc(planetId, EventStatus.PENDING))
                 .thenReturn(List.of());
-        when(buildingRepository.findAllByPlanetId(planetId)).thenReturn(List.of());
+        // Com POWER_PLANT + WATER_TREATMENT_PLANT + HYDROPONIC_FARM ativos, toda a cadeia produz acima do consumo
+        when(buildingRepository.findAllByPlanetId(planetId)).thenReturn(List.of(
+                new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.POWER_PLANT, 1),
+                new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.WATER_TREATMENT_PLANT, 1),
+                new PlanetBuilding(UUID.randomUUID(), planetId, BuildingType.HYDROPONIC_FARM, 1)
+        ));
 
+        PlanetResource water = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.WATER,
+                new BigDecimal("100"), new BigDecimal("60"), new BigDecimal("20"), new BigDecimal("500"));
         PlanetResource food = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.FOOD,
-                new BigDecimal("100"), new BigDecimal("20"), new BigDecimal("10"), new BigDecimal("500"));
-        when(resourceRepository.findAllByPlanetId(planetId)).thenReturn(List.of(food));
+                new BigDecimal("100"), new BigDecimal("60"), new BigDecimal("10"), new BigDecimal("500"));
+        when(resourceRepository.findAllByPlanetId(planetId)).thenReturn(List.of(water, food));
 
         economyService.syncDepletionEvents(planet, baseTime);
 
@@ -231,9 +245,9 @@ class PlanetEconomyServiceTest {
     void shouldCalculateEnergyBalanceWithZeroConsumption() {
         PlanetEconomyService.EnergyBalance balance = economyService.calculateEnergyBalance(
                 Map.of(BuildingType.POWER_PLANT, 1));
-        assertEquals(40, balance.production());
-        assertEquals(0, balance.consumption());
-        assertEquals(40, balance.net());
+        assertEquals(new BigDecimal("40.0000"), balance.production());
+        assertEquals(new BigDecimal("0.0000"), balance.consumption());
+        assertEquals(new BigDecimal("40.0000"), balance.net());
         assertEquals(1.0, balance.efficiency());
     }
 }

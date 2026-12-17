@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: 014-alter-planet-corruption-scale
+      author: herrcht
+      changes:
+        - modifyDataType:
+            tableName: planets
+            columnName: corruption
+            newDataType: NUMERIC(6,4)
+      rollback:
+        - modifyDataType:
+            tableName: planets
+            columnName: corruption
+            newDataType: NUMERIC(6,2)

@@ -1,0 +1,28 @@
+databaseChangeLog:
+  - changeSet:
+      id: 013-rename-construction-materials-to-materials
+      author: herrcht
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |
+              UPDATE planet_resources
+              SET resource_type = 'MATERIALS'
+              WHERE resource_type = 'CONSTRUCTION_MATERIALS';
+
+              UPDATE scheduled_events
+              SET payload = REPLACE(payload, '"CONSTRUCTION_MATERIALS"', '"MATERIALS"')
+              WHERE event_type = 'RESOURCE_DEPLETED'
+                AND payload LIKE '%"CONSTRUCTION_MATERIALS"%';
+      rollback:
+        - sql:
+            splitStatements: true
+            sql: |
+              UPDATE planet_resources
+              SET resource_type = 'CONSTRUCTION_MATERIALS'
+              WHERE resource_type = 'MATERIALS';
+
+              UPDATE scheduled_events
+              SET payload = REPLACE(payload, '"MATERIALS"', '"CONSTRUCTION_MATERIALS"')
+              WHERE event_type = 'RESOURCE_DEPLETED'
+                AND payload LIKE '%"MATERIALS"%';

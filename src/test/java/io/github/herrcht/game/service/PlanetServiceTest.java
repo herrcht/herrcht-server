@@ -46,6 +46,21 @@ class PlanetServiceTest {
         gameProperties.sanitize();
         catalog = new BuildingCatalog();
 
+        // Defaults seguros para buildSnapshot() quando economyService é @Mock
+        lenient().when(economyService.calculateEnergyBalance(any()))
+                .thenReturn(new PlanetEconomyService.EnergyBalance(
+                        new BigDecimal("40.0000"),
+                        new BigDecimal("10.0000"),
+                        new BigDecimal("30.0000"),
+                        1.0));
+        lenient().when(economyService.calculateProductionFactor(any()))
+                .thenReturn(BigDecimal.ONE);
+        lenient().when(economyService.resolveProductionChain(any(), any(), any(), any(), any()))
+                .thenReturn(new PlanetEconomyService.ChainResolution(Map.of(), Map.of(), Map.of()));
+        lenient().when(economyService.calculateAdministrativeBalance(any()))
+                .thenReturn(new PlanetEconomyService.AdministrativeBalance(
+                        new BigDecimal("100.0000"), new BigDecimal("50.0000"), BigDecimal.ONE));
+
         planetService = new PlanetService(
                 gameProperties, catalog, civilizationRepository, planetRepository,
                 resourceRepository, buildingRepository, eventRepository, economyService,
@@ -116,6 +131,8 @@ class PlanetServiceTest {
         when(planetRepository.findAllByCivilizationUserId(userId)).thenReturn(List.of(planet));
         when(eventRepository.findAllByTargetIdAndStatusAndExecuteAtLessThanEqualOrderByExecuteAtAsc(eq(planetId), eq(EventStatus.PENDING), any()))
                 .thenReturn(List.of(dueEvent));
+        when(eventRepository.findById(dueEvent.getId()))
+                .thenReturn(Optional.of(dueEvent));
         when(buildingRepository.findByPlanetIdAndBuildingType(planetId, BuildingType.WAREHOUSE))
                 .thenReturn(Optional.empty());
 
@@ -165,7 +182,7 @@ class PlanetServiceTest {
                 BuildingType.WAREHOUSE, 0
         ));
         when(resourceRepository.findAllByPlanetId(planetId)).thenReturn(List.of(
-                new PlanetResource(UUID.randomUUID(), planetId, ResourceType.CONSTRUCTION_MATERIALS,
+                new PlanetResource(UUID.randomUUID(), planetId, ResourceType.MATERIALS,
                         new BigDecimal("500"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("1000")),
                 new PlanetResource(UUID.randomUUID(), planetId, ResourceType.MINERALS,
                         new BigDecimal("500"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("1000")),
@@ -222,7 +239,7 @@ class PlanetServiceTest {
         // 5. Insufficient resource -> INSUFFICIENT_RESOURCE
         civ.setCredits(new BigDecimal("1000"));
         when(resourceRepository.findAllByPlanetId(planetId)).thenReturn(List.of(
-                new PlanetResource(UUID.randomUUID(), planetId, ResourceType.CONSTRUCTION_MATERIALS,
+                new PlanetResource(UUID.randomUUID(), planetId, ResourceType.MATERIALS,
                         new BigDecimal("1"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("1000"))
         ));
         PlanetDomainException ex5 = assertThrows(PlanetDomainException.class,
@@ -241,10 +258,12 @@ class PlanetServiceTest {
 
         ScheduledEvent processed = new ScheduledEvent(UUID.randomUUID(), planetId, EventType.RESOURCE_DEPLETED, "{}", now, now);
         processed.setStatus(EventStatus.PROCESSED);
+        when(eventRepository.findById(processed.getId())).thenReturn(Optional.of(processed));
         planetService.processSingleEvent(civ, planet, processed);
         verify(economyService, never()).materializeUntil(any(), any(), any());
 
         ScheduledEvent depletion = new ScheduledEvent(UUID.randomUUID(), planetId, EventType.RESOURCE_DEPLETED, "{}", now, now);
+        when(eventRepository.findById(depletion.getId())).thenReturn(Optional.of(depletion));
         planetService.processSingleEvent(civ, planet, depletion);
         assertEquals(EventStatus.PROCESSED, depletion.getStatus());
 
@@ -253,11 +272,13 @@ class PlanetServiceTest {
                 .thenReturn(Optional.of(existing));
         ScheduledEvent upgrade = new ScheduledEvent(UUID.randomUUID(), planetId, EventType.BUILDING_COMPLETE,
                 "{\"buildingType\":\"HOUSING\"}", now, now);
+        when(eventRepository.findById(upgrade.getId())).thenReturn(Optional.of(upgrade));
         planetService.processSingleEvent(civ, planet, upgrade);
         assertEquals(3, existing.getLevel());
 
         ScheduledEvent broken = new ScheduledEvent(UUID.randomUUID(), planetId, EventType.BUILDING_COMPLETE,
                 "{\"invalid\":true}", now, now);
+        when(eventRepository.findById(broken.getId())).thenReturn(Optional.of(broken));
         assertThrows(IllegalStateException.class, () -> planetService.processSingleEvent(civ, planet, broken));
     }
 
@@ -295,5 +316,55 @@ class PlanetServiceTest {
         PlanetDomainException ex = assertThrows(PlanetDomainException.class,
                 () -> planetService.renamePlanet(userId, planetId, "New Horizon"));
         assertEquals(ErrorCode.PLANET_NOT_FOUND, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("Should populate productionFactor and ChainResolution in PlanetSnapshot when loading capital")
+    void shouldPopulateChainAndProductionFactorInSnapshot() {
+        UUID userId = UUID.randomUUID();
+        UUID planetId = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        Civilization civ = new Civilization(userId, new BigDecimal("500"), now);
+        civ.setCapitalPlanetId(planetId);
+        Planet planet = new Planet(planetId, userId, "Capital", new BigDecimal("100"), now);
+        planet.setCorruption(new BigDecimal("0.1500"));
+
+        PlanetResource water = new PlanetResource(UUID.randomUUID(), planetId, ResourceType.WATER,
+                new BigDecimal("200.0000"), new BigDecimal("60.0000"), new BigDecimal("20.0000"), new BigDecimal("1000.0000"));
+
+        BigDecimal expectedFactor = new BigDecimal("0.9000");
+        PlanetEconomyService.EnergyBalance expectedEnergy = new PlanetEconomyService.EnergyBalance(
+                new BigDecimal("40.0000"),
+                new BigDecimal("10.0000"),
+                new BigDecimal("30.0000"),
+                1.0);
+        PlanetEconomyService.ChainResolution expectedChain = new PlanetEconomyService.ChainResolution(
+                Map.of(ResourceType.WATER, new BigDecimal("54.0000")),
+                Map.of(ResourceType.WATER, new BigDecimal("20.0000")),
+                Map.of(ResourceType.WATER, BigDecimal.ONE)
+        );
+
+        when(civilizationRepository.findById(userId)).thenReturn(Optional.of(civ));
+        when(planetRepository.findAllByCivilizationUserId(userId)).thenReturn(List.of(planet));
+        when(eventRepository.findAllByTargetIdAndStatusAndExecuteAtLessThanEqualOrderByExecuteAtAsc(
+                eq(planetId), eq(EventStatus.PENDING), any())).thenReturn(List.of());
+        when(resourceRepository.findAllByPlanetId(planetId)).thenReturn(List.of(water));
+        when(economyService.loadBuildingLevels(planetId)).thenReturn(Map.of(BuildingType.WATER_TREATMENT_PLANT, 1));
+        when(economyService.calculateEnergyBalance(any())).thenReturn(expectedEnergy);
+        when(economyService.calculateProductionFactor(planet)).thenReturn(expectedFactor);
+        when(economyService.resolveProductionChain(
+                eq(planet),
+                any(),
+                eq(Map.of(ResourceType.WATER, new BigDecimal("200.0000"))),
+                eq(BigDecimal.valueOf(expectedEnergy.efficiency())),
+                eq(expectedFactor)
+        )).thenReturn(expectedChain);
+
+        PlanetService.PlanetSnapshot snapshot = planetService.getOrInitializeCapital(userId);
+
+        assertEquals(expectedFactor, snapshot.productionFactor());
+        assertEquals(expectedChain, snapshot.chain());
+        assertEquals(new BigDecimal("0.1500"), snapshot.planet().getCorruption());
     }
 }

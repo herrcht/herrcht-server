@@ -36,7 +36,7 @@ public class Planet {
     private BigDecimal morale;
 
     @Setter
-    @Column(name = "corruption", nullable = false, precision = 6, scale = 2)
+    @Column(name = "corruption", nullable = false, precision = 6, scale = 4)
     private BigDecimal corruption;
 
     @Setter

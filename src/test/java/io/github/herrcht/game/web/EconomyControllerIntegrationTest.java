@@ -37,7 +37,7 @@ class EconomyControllerIntegrationTest {
                 .andExpect(jsonPath("$.rules.minBuildDurationSeconds").value(4))
                 .andExpect(jsonPath("$.buildings.length()").value(10))
                 .andExpect(jsonPath("$.buildings[0].type").value("ADMINISTRATIVE_CENTER"))
-                .andExpect(jsonPath("$.buildings[0].baseResourceCosts.CONSTRUCTION_MATERIALS").value(120))
+                .andExpect(jsonPath("$.buildings[0].baseResourceCosts.MATERIALS").value(120))
                 .andExpect(jsonPath("$.buildings[0].baseResourceCosts.MINERALS").value(40))
                 .andExpect(jsonPath("$.buildings[2].type").value("POWER_PLANT"))
                 .andExpect(jsonPath("$.buildings[2].baseEnergyProduction").value(55));
