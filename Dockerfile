@@ -1,16 +1,13 @@
-# syntax=docker/dockerfile:1
 # --- Estágio 1: Build ---
 FROM eclipse-temurin:25-jdk-alpine AS builder
 WORKDIR /build
 
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
-RUN --mount=type=secret,id=maven_settings,target=/tmp/settings.xml \
-    chmod +x mvnw && ./mvnw -s /tmp/settings.xml dependency:go-offline -B
+RUN chmod +x mvnw && ./mvnw dependency:go-offline -B
 
 COPY src src
-RUN --mount=type=secret,id=maven_settings,target=/tmp/settings.xml \
-    ./mvnw package -DskipTests -B
+RUN ./mvnw package -DskipTests -B
 
 # --- Estágio 2: Runtime ---
 FROM eclipse-temurin:25-jre-alpine

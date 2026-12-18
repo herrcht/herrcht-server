@@ -50,10 +50,6 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
           cache: 'maven'
-          server-id: github
-          server-username: GITHUB_ACTOR
-          server-password: GITHUB_TOKEN
-          overwrite-settings: true
 
       - name: Run Maven tests
         run: ./mvnw test -B
@@ -89,28 +85,6 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
           cache: 'maven'
-          server-id: github
-          server-username: GITHUB_ACTOR
-          server-password: GITHUB_TOKEN
-          overwrite-settings: true
-
-      - name: Prepare Maven settings for Docker BuildKit
-        run: |
-          SETTINGS_PATH="${{ runner.temp }}/maven-settings.xml"
-          cat <<EOF > "$SETTINGS_PATH"
-          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
-                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings.xml">
-            <servers>
-              <server>
-                <id>github</id>
-                <username>${{ github.actor }}</username>
-                <password>${{ secrets.GITHUB_TOKEN }}</password>
-              </server>
-            </servers>
-          </settings>
-          EOF
-          test -s "$SETTINGS_PATH"
 
       - name: Package executable JAR
         run: |
@@ -165,8 +139,6 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          secrets: |
-            maven_settings=${{ runner.temp }}/maven-settings.xml
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

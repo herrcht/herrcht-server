@@ -52,7 +52,7 @@
         <!-- 1. APPLICATION LOG (Geral: 14 dias, max 500MB - apenas eventos não especializados) -->
         <appender name="APP_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/application.log</file>
-            <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
+            <filter class="io.github.herrcht.apps.shared.logging.LogStreamFilter">
                 <stream>application</stream>
             </filter>
             <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
@@ -70,7 +70,7 @@
         <!-- 2. SECURITY & MODERATION AUDIT LOG (90 dias, max 1GB) -->
         <appender name="AUDIT_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/security-moderation.log</file>
-            <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
+            <filter class="io.github.herrcht.apps.shared.logging.LogStreamFilter">
                 <stream>audit</stream>
             </filter>
             <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
@@ -88,7 +88,7 @@
         <!-- 3. CHAT EPHEMERAL LOG (30 dias, max 1GB - isolado para LGPD/GDPR) -->
         <appender name="CHAT_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/chat.log</file>
-            <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
+            <filter class="io.github.herrcht.apps.shared.logging.LogStreamFilter">
                 <stream>chat</stream>
             </filter>
             <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
@@ -124,7 +124,7 @@
         <!-- 5. ECONOMY AUDIT LOG (30 dias, max 500MB - obras, recursos, aceleração e colônias) -->
         <appender name="ECONOMY_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/economy.log</file>
-            <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
+            <filter class="io.github.herrcht.apps.shared.logging.LogStreamFilter">
                 <stream>economy</stream>
             </filter>
             <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
@@ -142,7 +142,7 @@
         <!-- 6. ADMIN SHELL LOG (90 dias, max 500MB - comandos CLI e acesso à porta administrativa) -->
         <appender name="SHELL_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/shell.log</file>
-            <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
+            <filter class="io.github.herrcht.apps.shared.logging.LogStreamFilter">
                 <stream>shell</stream>
             </filter>
             <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
@@ -160,7 +160,7 @@
         <!-- 7. IAM ADMIN LOG (90 dias, max 500MB - gestão de contas, roles, permissões e sessões) -->
         <appender name="IAM_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/iam.log</file>
-            <filter class="io.github.herrcht.shared.logging.LogStreamFilter">
+            <filter class="io.github.herrcht.apps.shared.logging.LogStreamFilter">
                 <stream>iam</stream>
             </filter>
             <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">

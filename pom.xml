@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+		 xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
 	<parent>
 		<groupId>org.springframework.boot</groupId>
@@ -8,12 +8,12 @@
 		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
-	<groupId>io.github</groupId>
-	<artifactId>herrcht</artifactId>
-    <version>0.4.0-SNAPSHOT</version>
-	<name/>
-	<description/>
-	<url/>
+	<groupId>io.github.herrcht.apps</groupId>
+	<artifactId>herrcht-server</artifactId>
+	<version>0.4.0-SNAPSHOT</version>
+	<name>Herrcht Server</name>
+	<description>Herrcht Server</description>
+	<url>https://github.com/herrcht/herrcht-server</url>
 	<licenses>
 		<license/>
 	</licenses>
@@ -28,15 +28,8 @@
 	</scm>
 	<properties>
 		<java.version>25</java.version>
-        <spring-modulith.version>2.2.0</spring-modulith.version>
+		<spring-modulith.version>2.2.0</spring-modulith.version>
 	</properties>
-	<repositories>
-        <repository>
-            <id>github</id>
-            <name>GitHub Packages</name>
-            <url>https://maven.pkg.github.com/herrcht/herrcht-mail-sdk</url>
-        </repository>
-    </repositories>
 	<dependencies>
 		<dependency>
 			<groupId>org.springdoc</groupId>
@@ -44,10 +37,10 @@
 			<version>3.0.0</version>
 		</dependency>
 		<dependency>
-            <groupId>io.github.herrcht</groupId>
-            <artifactId>herrcht-mail-sdk</artifactId>
-            <version>0.1.0</version>
-        </dependency>
+			<groupId>io.github.herrcht.sdks</groupId>
+			<artifactId>herrcht-mail-sdk</artifactId>
+			<version>0.1.1</version>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-h2console</artifactId>
@@ -116,10 +109,10 @@
 			<artifactId>spring-boot-starter-websocket</artifactId>
 		</dependency>
 		<dependency>
-            <groupId>net.logstash.logback</groupId>
-            <artifactId>logstash-logback-encoder</artifactId>
-            <version>8.0</version>
-        </dependency>
+			<groupId>net.logstash.logback</groupId>
+			<artifactId>logstash-logback-encoder</artifactId>
+			<version>8.0</version>
+		</dependency>
 		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>
