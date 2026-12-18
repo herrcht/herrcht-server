@@ -2,6 +2,7 @@ package io.github.herrcht.apps.shared.security;
 
 import io.github.herrcht.apps.shared.config.ServerProperties;
 import io.github.herrcht.apps.shared.exception.ErrorCode;
+import io.github.herrcht.apps.shared.logging.LogContextHelper;
 import io.github.herrcht.apps.shared.security.ratelimit.RateLimitStore;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -10,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -28,7 +30,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final RateLimitStore rateLimitStore;
 
     @Override
-    protected boolean shouldNotFilter(HttpServletRequest request) {
+    protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
         return !request.getRequestURI().startsWith("/api/");
     }
 
@@ -45,48 +47,58 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String clientIp = request.getRemoteAddr();
-        String safePath = sanitizeForLog(request.getRequestURI());
-        if (rateLimitConfig.isWarnOnPrivateIp() && isPrivateOrInternalIp(clientIp)) {
-            log.warn("Notice [PRIVATE_CLIENT_IP]: Request received with private/internal remoteAddr=[{}] on path=[{}]. Verify reverse proxy X-Forwarded-For headers and HERRCHT_INTERNAL_PROXIES.",
-                    clientIp, safePath);
-        }
+        String clientIp = LogContextHelper.sanitizeToken(request.getRemoteAddr());
+        String safePath = LogContextHelper.sanitizeForLog(request.getRequestURI());
+        String sessionRef = LogContextHelper.resolveSessionRef(request);
 
-        int limit = rateLimitConfig.getRequestsPerMinute();
-        long currentMinute = Instant.now().getEpochSecond() / 60;
+        MDC.put(LogContextHelper.MDC_CLIENT_IP, clientIp);
+        MDC.put(LogContextHelper.MDC_SESSION_REF, sessionRef);
 
-        int currentCount = rateLimitStore.incrementAndGet(clientIp, currentMinute);
-        int remaining = Math.max(0, limit - currentCount);
-
-        response.setHeader("X-RateLimit-Limit", String.valueOf(limit));
-        response.setHeader("X-RateLimit-Remaining", String.valueOf(remaining));
-
-        if (currentCount > limit) {
-            if (currentCount == limit + 1 || currentCount % 100 == 0) {
-                log.warn("Security audit [RATE_LIMIT_EXCEEDED]: method={}, path={}, ip={}, count={}, limit={}",
-                        request.getMethod(), safePath, clientIp, currentCount, limit);
+        try {
+            if (rateLimitConfig.isWarnOnPrivateIp() && isPrivateOrInternalIp(clientIp)) {
+                log.warn("Security warning [PRIVATE_CLIENT_IP]: remoteAddr={}, session={}, path={}",
+                        clientIp, sessionRef, safePath);
             }
-            response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-            response.setContentType("application/problem+json");
-            response.getWriter().write("""
-                    {
-                      "type": "/errors/%s",
-                      "title": "Too Many Requests",
-                      "status": 429,
-                      "detail": "%s",
-                      "instance": "%s",
-                      "code": "%s"
-                    }
-                    """.formatted(
-                    ErrorCode.RATE_LIMIT_EXCEEDED.slug(),
-                    ErrorCode.RATE_LIMIT_EXCEEDED.getDefaultDetail(),
-                    escapeJson(safePath),
-                    ErrorCode.RATE_LIMIT_EXCEEDED.name()
-            ));
-            return;
-        }
 
-        filterChain.doFilter(request, response);
+            int limit = rateLimitConfig.getRequestsPerMinute();
+            long currentMinute = Instant.now().getEpochSecond() / 60;
+
+            int currentCount = rateLimitStore.incrementAndGet(clientIp, currentMinute);
+            int remaining = Math.max(0, limit - currentCount);
+
+            response.setHeader("X-RateLimit-Limit", String.valueOf(limit));
+            response.setHeader("X-RateLimit-Remaining", String.valueOf(remaining));
+
+            if (currentCount > limit) {
+                if (currentCount == limit + 1 || currentCount % 100 == 0) {
+                    log.warn("Security audit [RATE_LIMIT_EXCEEDED]: method={}, path={}, ip={}, session={}, count={}, limit={}",
+                            request.getMethod(), safePath, clientIp, sessionRef, currentCount, limit);
+                }
+                response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+                response.setContentType("application/problem+json");
+                response.getWriter().write("""
+                        {
+                          "type": "/errors/%s",
+                          "title": "Too Many Requests",
+                          "status": 429,
+                          "detail": "%s",
+                          "instance": "%s",
+                          "code": "%s"
+                        }
+                        """.formatted(
+                        ErrorCode.RATE_LIMIT_EXCEEDED.slug(),
+                        ErrorCode.RATE_LIMIT_EXCEEDED.getDefaultDetail(),
+                        escapeJson(safePath),
+                        ErrorCode.RATE_LIMIT_EXCEEDED.name()
+                ));
+                return;
+            }
+
+            filterChain.doFilter(request, response);
+        } finally {
+            MDC.remove(LogContextHelper.MDC_CLIENT_IP);
+            MDC.remove(LogContextHelper.MDC_SESSION_REF);
+        }
     }
 
     private boolean isPrivateOrInternalIp(String ip) {
@@ -103,10 +115,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
         } catch (UnknownHostException ignored) {
             return false;
         }
-    }
-
-    private static String sanitizeForLog(String value) {
-        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
     }
 
     private static String escapeJson(String value) {

@@ -18,6 +18,10 @@ public class LogStreamFilter extends Filter<ILoggingEvent> {
 
         String msg = event.getFormattedMessage();
 
+        if ("access".equalsIgnoreCase(stream)){
+            return isAccessMessage(msg) ? FilterReply.ACCEPT : FilterReply.DENY;
+        }
+
         if ("audit".equalsIgnoreCase(stream)) {
             return isAuditMessage(msg) ? FilterReply.ACCEPT : FilterReply.DENY;
         }
@@ -40,6 +44,8 @@ public class LogStreamFilter extends Filter<ILoggingEvent> {
 
         if ("application".equalsIgnoreCase(stream)) {
             boolean isSpecialized = isAuditMessage(msg)
+                    || isAccessMessage(msg)
+                    || isAuditMessage(msg)
                     || isChatMessage(msg)
                     || isEconomyMessage(msg)
                     || isShellMessage(msg)
@@ -48,6 +54,10 @@ public class LogStreamFilter extends Filter<ILoggingEvent> {
         }
 
         return FilterReply.NEUTRAL;
+    }
+
+    private static boolean isAccessMessage(String msg){
+        return msg != null && msg.startsWith("Access log");
     }
 
     private static boolean isAuditMessage(String msg) {

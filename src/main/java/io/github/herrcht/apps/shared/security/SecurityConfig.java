@@ -1,8 +1,10 @@
 package io.github.herrcht.apps.shared.security;
 
 import io.github.herrcht.apps.shared.config.CorsProperties;
+import io.github.herrcht.apps.shared.logging.LogContextHelper;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -75,14 +77,22 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
-                        .requestMatchers("/ws/chat").permitAll() // <-- Handshake WS autenticado via SessionTokenHandshakeInterceptor / STOMP CONNECT
+                        .requestMatchers("/ws/chat").permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
-                            String safePath = sanitizeForLog(request.getRequestURI());
-                            log.warn("Security audit [AUTHENTICATION_REQUIRED]: method={}, path={}, remoteAddr={}",
-                                    request.getMethod(), safePath, request.getRemoteAddr());
+                            String safeTarget = formatTarget(request.getRequestURI(), request.getQueryString());
+                            String sessionRef = LogContextHelper.resolveSessionRef(request);
+                            MDC.put(LogContextHelper.MDC_CLIENT_IP, LogContextHelper.sanitizeToken(request.getRemoteAddr()));
+                            MDC.put(LogContextHelper.MDC_SESSION_REF, sessionRef);
+                            try {
+                                log.warn("Security audit [AUTHENTICATION_REQUIRED]: method={}, target={}, session={}, remoteAddr={}",
+                                        request.getMethod(), safeTarget, sessionRef, request.getRemoteAddr());
+                            } finally {
+                                MDC.remove(LogContextHelper.MDC_CLIENT_IP);
+                                MDC.remove(LogContextHelper.MDC_SESSION_REF);
+                            }
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             response.setContentType("application/problem+json");
                             response.getWriter().write("""
@@ -94,13 +104,21 @@ public class SecurityConfig {
                                       "instance": "%s",
                                       "code": "UNAUTHENTICATED"
                                     }
-                                    """.formatted(escapeJson(safePath)));
+                                    """.formatted(escapeJson(LogContextHelper.sanitizeForLog(request.getRequestURI()))));
                         })
                         .accessDeniedHandler((request, response, accessDeniedException) -> {
                             String actorId = resolveActorIdentifier(SecurityContextHolder.getContext().getAuthentication());
-                            String safePath = sanitizeForLog(request.getRequestURI());
-                            log.warn("Security audit [ACCESS_DENIED]: actor={}, method={}, path={}, remoteAddr={}",
-                                    actorId, request.getMethod(), safePath, request.getRemoteAddr());
+                            String safeTarget = formatTarget(request.getRequestURI(), request.getQueryString());
+                            String sessionRef = LogContextHelper.resolveSessionRef(request);
+                            MDC.put(LogContextHelper.MDC_CLIENT_IP, LogContextHelper.sanitizeToken(request.getRemoteAddr()));
+                            MDC.put(LogContextHelper.MDC_SESSION_REF, sessionRef);
+                            try {
+                                log.warn("Security audit [ACCESS_DENIED]: actor={}, method={}, target={}, session={}, remoteAddr={}",
+                                        actorId, request.getMethod(), safeTarget, sessionRef, request.getRemoteAddr());
+                            } finally {
+                                MDC.remove(LogContextHelper.MDC_CLIENT_IP);
+                                MDC.remove(LogContextHelper.MDC_SESSION_REF);
+                            }
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                             response.setContentType("application/problem+json");
                             response.getWriter().write("""
@@ -112,11 +130,19 @@ public class SecurityConfig {
                                       "instance": "%s",
                                       "code": "ACCESS_DENIED"
                                     }
-                                    """.formatted(escapeJson(safePath)));
+                                    """.formatted(escapeJson(LogContextHelper.sanitizeForLog(request.getRequestURI()))));
                         })
                 );
 
         return http.build();
+    }
+
+    private static String formatTarget(String uri, String query) {
+        String cleanUri = LogContextHelper.sanitizeForLog(uri);
+        if (query == null || query.isBlank()) {
+            return cleanUri;
+        }
+        return cleanUri + "?" + LogContextHelper.sanitizeForLog(query);
     }
 
     private static String resolveActorIdentifier(Authentication authentication) {
@@ -128,11 +154,7 @@ public class SecurityConfig {
         if (authentication.getPrincipal() instanceof AuthenticatedActor actor && actor.getId() != null) {
             return actor.getId().toString();
         }
-        return sanitizeForLog(authentication.getName());
-    }
-
-    private static String sanitizeForLog(String value) {
-        return value == null ? "" : value.replaceAll("\\p{Cntrl}", " ");
+        return LogContextHelper.sanitizeForLog(authentication.getName());
     }
 
     private static String escapeJson(String value) {
@@ -150,7 +172,6 @@ public class SecurityConfig {
         config.setAllowedOrigins(corsProperties.getAllowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Auth-Token"));
-        // Fundamental para o cliente Web conseguir ler o token emitido no login
         config.setExposedHeaders(List.of("X-Auth-Token"));
         config.setAllowCredentials(false);
         config.setMaxAge(3600L);

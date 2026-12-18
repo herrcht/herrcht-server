@@ -167,7 +167,14 @@ public class WebSocketChatConfig implements WebSocketMessageBrokerConfigurer {
         if (repo == null) {
             return null;
         }
-        Session session = repo.findById(rawToken.trim());
+        Session session;
+        try {
+            session = repo.findById(rawToken.trim());
+        } catch (Exception ex) {
+            log.warn("Chat audit [WS_SESSION_UNREADABLE]: treating session as invalid ({})",
+                    ex.getClass().getSimpleName());
+            return null;
+        }
         if (session == null || session.isExpired()) {
             return null;
         }

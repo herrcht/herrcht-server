@@ -1,3 +1,10 @@
+server:
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:native}
+  tomcat:
+    remoteip:
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+      internal-proxies: ${HERRCHT_INTERNAL_PROXIES:127\.\d+\.\d+\.\d+|::1|0:0:0:0:0:0:0:1|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+|f[cd][0-9a-fA-F]{2}:.*}
 springdoc:
   api-docs:
     enabled: ${HERRCHT_SWAGGER_ENABLED:true}
@@ -13,12 +20,6 @@ spring:
     name: herrcht
   profiles:
     default: local
-  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:native}
-  tomcat:
-    remoteip:
-      remote-ip-header: X-Forwarded-For
-      protocol-header: X-Forwarded-Proto
-      internal-proxies: ${HERRCHT_INTERNAL_PROXIES:127\.\d+\.\d+\.\d+|::1|0:0:0:0:0:0:0:1|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+|f[cd][0-9a-fA-F]{2}:.*}
   jpa:
     open-in-view: false
     hibernate:
