@@ -15,6 +15,10 @@ public final class LogContextHelper {
     public static final String MDC_SESSION_REF = "session_ref";
     public static final String MDC_REQUEST_ID = "request_id";
 
+    public static final String ATTR_SESSION_INVALID = "herrcht.session.invalid";
+    public static final String ATTR_SESSION_REF_INPUT = "herrcht.session.ref.input";
+
+    // TODO(0.5.0): Remover junto com o fallback de ?token= no handshake WebSocket.
     private static final Pattern SENSITIVE_QUERY_PARAM = Pattern.compile(
             "(?i)(token|access_token|refresh_token|session|session_id|password|secret|api_key)=([^&]*)"
     );
@@ -22,14 +26,30 @@ public final class LogContextHelper {
     private LogContextHelper() {
     }
 
+    public static void markSessionInvalid(HttpServletRequest request) {
+        if (request != null) {
+            request.setAttribute(ATTR_SESSION_INVALID, Boolean.TRUE);
+        }
+    }
+
+    public static boolean isSessionInvalid(HttpServletRequest request) {
+        return request != null && Boolean.TRUE.equals(request.getAttribute(ATTR_SESSION_INVALID));
+    }
+
     public static String resolveSessionRef(HttpServletRequest request) {
+        boolean invalid = isSessionInvalid(request);
         try {
             HttpSession session = request.getSession(false);
             String rawId = (session != null) ? session.getId() : request.getHeader("X-Auth-Token");
             if (rawId == null || rawId.isBlank()) {
-                return "none";
+                Object inputRef = request.getAttribute(ATTR_SESSION_REF_INPUT);
+                if (invalid && inputRef instanceof String s && !s.isBlank() && !"none".equals(s)) {
+                    return s.endsWith(":invalid") ? s : s + ":invalid";
+                }
+                return invalid ? "invalid" : "none";
             }
-            return "ses_" + sha256Prefix(rawId, 12);
+            String ref = "ses_" + sha256Prefix(rawId, 12);
+            return invalid ? ref + ":invalid" : ref;
         } catch (RuntimeException ex) {
             return "invalid";
         }
@@ -47,7 +67,18 @@ public final class LogContextHelper {
             return "";
         }
         String cleaned = value.replaceAll("\\p{Cntrl}", " ");
-        return SENSITIVE_QUERY_PARAM.matcher(cleaned).replaceAll("$1=REDACTED");
+        return redactLegacyQueryTokens(cleaned);
+    }
+
+    /**
+     * Mitigação temporária (0.4.x): mascara tokens em query strings/URLs de log.
+     * Remover na 0.5.0 quando o WebSocket migrar para ticket efêmero.
+     */
+    public static String redactLegacyQueryTokens(String value) {
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        return SENSITIVE_QUERY_PARAM.matcher(value).replaceAll("$1=REDACTED");
     }
 
     public static String sanitizeToken(String value) {

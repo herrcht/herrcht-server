@@ -16,6 +16,12 @@ springdoc:
     operations-sorter: method
     persist-authorization: true
 spring:
+  http:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+      force-response: true
   application:
     name: herrcht
   profiles:
@@ -30,7 +36,10 @@ spring:
     redis:
       repositories:
         enabled: false
-herrcht:
+metrics:
+  prometheus:
+    enabled: ${HERRCHT_PROMETHEUS_ENABLED:false}
+    allowed-cidrs: ${HERRCHT_PROMETHEUS_ALLOWED_CIDRS:127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
   security:
     account-tokens:
       verification-code-ttl-minutes: ${HERRCHT_SECURITY_EMAIL_CODE_TTL_MINUTES:15}

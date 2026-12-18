@@ -19,6 +19,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
 @Slf4j
@@ -51,6 +52,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String safePath = LogContextHelper.sanitizeForLog(request.getRequestURI());
         String sessionRef = LogContextHelper.resolveSessionRef(request);
 
+        request.setAttribute(LogContextHelper.ATTR_SESSION_REF_INPUT, sessionRef);
         MDC.put(LogContextHelper.MDC_CLIENT_IP, clientIp);
         MDC.put(LogContextHelper.MDC_SESSION_REF, sessionRef);
 
@@ -75,7 +77,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                             request.getMethod(), safePath, clientIp, sessionRef, currentCount, limit);
                 }
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-                response.setContentType("application/problem+json");
+                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                response.setContentType("application/problem+json;charset=UTF-8");
                 response.getWriter().write("""
                         {
                           "type": "/errors/%s",
