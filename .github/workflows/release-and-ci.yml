@@ -11,6 +11,13 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.m2/repository
+
 jobs:
   verify-branch:
     name: Verify Tag is on main
@@ -43,23 +50,10 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
           cache: 'maven'
-
-      - name: Configure Maven settings for GitHub Packages
-        run: |
-          mkdir -p ~/.m2
-          cat <<EOF > ~/.m2/settings.xml
-          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
-                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
-            <servers>
-              <server>
-                <id>github</id>
-                <username>${{ github.actor }}</username>
-                <password>${{ secrets.GITHUB_TOKEN }}</password>
-              </server>
-            </servers>
-          </settings>
-          EOF
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+          overwrite-settings: true
 
       - name: Run Maven tests
         run: ./mvnw test -B
@@ -77,6 +71,10 @@ jobs:
         run: |
           TAG_NAME="${GITHUB_REF#refs/tags/}"
           CLEAN_VERSION="${TAG_NAME#v}"
+          if [ -z "$CLEAN_VERSION" ] || [ "$CLEAN_VERSION" = "$TAG_NAME" ]; then
+            echo "::error::Tag inválida: ${TAG_NAME}"
+            exit 1
+          fi
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "version=${CLEAN_VERSION}" >> "$GITHUB_OUTPUT"
 
@@ -91,14 +89,18 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
           cache: 'maven'
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+          overwrite-settings: true
 
-      - name: Configure Maven settings for GitHub Packages
+      - name: Prepare Maven settings for Docker BuildKit
         run: |
-          mkdir -p ~/.m2
-          cat <<EOF > ~/.m2/settings.xml
+          SETTINGS_PATH="${{ runner.temp }}/maven-settings.xml"
+          cat <<EOF > "$SETTINGS_PATH"
           <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
                     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
+                    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings.xml">
             <servers>
               <server>
                 <id>github</id>
@@ -108,12 +110,15 @@ jobs:
             </servers>
           </settings>
           EOF
+          test -s "$SETTINGS_PATH"
 
       - name: Package executable JAR
         run: |
           ./mvnw package -DskipTests -B
           mkdir -p dist dist-pages
-          cp target/*.jar "dist/herrcht-server-${{ steps.vars.outputs.version }}.jar"
+          JAR_FILE=$(find target -maxdepth 1 -name '*.jar' ! -name '*.original' | head -n 1)
+          test -n "$JAR_FILE"
+          cp "$JAR_FILE" "dist/herrcht-server-${{ steps.vars.outputs.version }}.jar"
 
       - name: Generate version.json manifest
         run: |
@@ -143,15 +148,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker metadata (tag version + latest)
+      - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=ref,event=tag
             type=semver,pattern={{version}}
-            type=raw,value=latest
+            type=raw,value=${{ steps.vars.outputs.tag }}
+            type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
