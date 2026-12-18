@@ -345,7 +345,6 @@ public class GameProperties {
 
         private BigDecimal minStorageCapacity = DEFAULT_MIN_STORAGE;
         private BigDecimal minPopulation = DEFAULT_MIN_POPULATION;
-        private double minEnergyEfficiency = 0.25;
 
         /**
          * Divisor da moral no crescimento populacional.
@@ -381,10 +380,6 @@ public class GameProperties {
 
             minStorageCapacity = nonNegativeOrDefault(minStorageCapacity, DEFAULT_MIN_STORAGE);
             minPopulation = nonNegativeOrDefault(minPopulation, DEFAULT_MIN_POPULATION);
-
-            if (minEnergyEfficiency < 0.05 || minEnergyEfficiency > 1.0) {
-                minEnergyEfficiency = 0.25;
-            }
 
             if (moraleGrowthDivisor == null
                     || moraleGrowthDivisor.compareTo(new BigDecimal("10")) < 0

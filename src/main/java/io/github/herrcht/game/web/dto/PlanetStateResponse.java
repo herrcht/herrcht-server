@@ -19,7 +19,6 @@ import java.util.UUID;
 public record PlanetStateResponse(
         CivilizationDto civilization,
         PlanetDto planet,
-        double acceleration,
         BigDecimal productionFactor,
         EnergyDto energy,
         AdministrativeDto administrative,
@@ -170,7 +169,6 @@ public record PlanetStateResponse(
                         planet.getCorruption(),
                         planet.getLastUpdatedAt()
                 ),
-                snapshot.acceleration(),
                 snapshot.productionFactor(),
                 new EnergyDto(energy.production(), energy.consumption(), energy.net(), energy.efficiency()),
                 new AdministrativeDto(admin.capacity(), admin.complexity(), admin.efficiency()),

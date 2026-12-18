@@ -3,6 +3,7 @@ package io.github.herrcht.game.web.dto;
 import io.github.herrcht.game.domain.BuildingType;
 import io.github.herrcht.game.domain.ResourceType;
 import io.github.herrcht.game.service.BuildingCatalog;
+import io.github.herrcht.shared.config.GameProperties;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
@@ -12,11 +13,12 @@ import java.util.Map;
 /**
  * Payload de resposta do endpoint {@code GET /api/economy/coefficients}.
  *
- * <p>Expõe para o front-end as regras globais sanitizadas (incluindo pesos da moral
- * e do fator de produção) e os coeficientes base de todas as construções,
- * permitindo simulações e exibições fiéis no cliente.</p>
+ * <p>Expõe para o front-end a aceleração do servidor, as regras globais sanitizadas
+ * (incluindo taxas demográficas, limites, pesos da moral e do fator de produção) e os
+ * coeficientes base de todas as construções, permitindo simulações e exibições fiéis no cliente.</p>
  */
 public record EconomyCoefficientsResponse(
+        double acceleration,
         RulesDto rules,
         List<BuildingSpecDto> buildings
 ) {
@@ -57,24 +59,37 @@ public record EconomyCoefficientsResponse(
     }
 
     /**
-     * Regras econômicas globais ativas no servidor.
+     * Regras econômicas globais ativas no servidor (progressão, demografia, limites e pesos).
      */
     public record RulesDto(
             double levelGrowthBase,
             double adminCenterSpeedBonusPerLevel,
             int minBuildDurationSeconds,
+            BigDecimal foodPerCapitaPerHour,
+            BigDecimal waterPerCapitaPerHour,
+            BigDecimal basePopGrowthPerHour,
+            BigDecimal popStarvationDecayPerHour,
+            BigDecimal minStorageCapacity,
+            BigDecimal minPopulation,
             BigDecimal moraleGrowthDivisor,
             MoraleWeightsDto moraleWeights,
             ProductionFactorDto productionFactor
     ) {
-        public static RulesDto from(BuildingCatalog.EconomyRules rules) {
+        public static RulesDto from(BuildingCatalog.EconomyRules catalogRules,
+                                    GameProperties.EconomyRulesConfig propsRules) {
             return new RulesDto(
-                    rules.levelGrowthBase(),
-                    rules.adminCenterSpeedBonusPerLevel(),
-                    rules.minBuildDurationSeconds(),
-                    rules.moraleGrowthDivisor(),
-                    MoraleWeightsDto.from(rules.moraleWeights()),
-                    ProductionFactorDto.from(rules.productionFactor())
+                    catalogRules.levelGrowthBase(),
+                    catalogRules.adminCenterSpeedBonusPerLevel(),
+                    catalogRules.minBuildDurationSeconds(),
+                    propsRules.getFoodPerCapitaPerHour(),
+                    propsRules.getWaterPerCapitaPerHour(),
+                    propsRules.getBasePopGrowthPerHour(),
+                    propsRules.getPopStarvationDecayPerHour(),
+                    propsRules.getMinStorageCapacity(),
+                    propsRules.getMinPopulation(),
+                    catalogRules.moraleGrowthDivisor(),
+                    MoraleWeightsDto.from(catalogRules.moraleWeights()),
+                    ProductionFactorDto.from(catalogRules.productionFactor())
             );
         }
     }
@@ -126,16 +141,17 @@ public record EconomyCoefficientsResponse(
     }
 
     /**
-     * Constrói o DTO completo a partir do {@link BuildingCatalog}.
+     * Constrói o DTO completo a partir do {@link BuildingCatalog} e de {@link GameProperties}.
      */
-    public static EconomyCoefficientsResponse from(BuildingCatalog catalog) {
+    public static EconomyCoefficientsResponse from(BuildingCatalog catalog, GameProperties gameProperties) {
         List<BuildingSpecDto> specs = Arrays.stream(BuildingType.values())
                 .map(catalog::get)
                 .map(BuildingSpecDto::from)
                 .toList();
 
         return new EconomyCoefficientsResponse(
-                RulesDto.from(catalog.getRules()),
+                gameProperties.getAcceleration(),
+                RulesDto.from(catalog.getRules(), gameProperties.getEconomy().getRules()),
                 specs
         );
     }

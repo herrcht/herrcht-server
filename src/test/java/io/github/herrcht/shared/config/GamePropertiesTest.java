@@ -107,7 +107,6 @@ class GamePropertiesTest {
         rules.setPopStarvationDecayPerHour(null);
         rules.setMinStorageCapacity(new BigDecimal("-10"));
         rules.setMinPopulation(null);
-        rules.setMinEnergyEfficiency(2.0);
 
         props.sanitize();
 
@@ -120,19 +119,16 @@ class GamePropertiesTest {
         assertEquals(new BigDecimal("0.0195"), rules.getPopStarvationDecayPerHour());
         assertEquals(new BigDecimal("500.0000"), rules.getMinStorageCapacity());
         assertEquals(new BigDecimal("10.0000"), rules.getMinPopulation());
-        assertEquals(0.25, rules.getMinEnergyEfficiency());
 
         // Upper bounds check + null rules fallback
         rules.setLevelGrowthBase(6.0);
         rules.setAdminCenterSpeedBonusPerLevel(3.0);
         rules.setMinBuildDurationSeconds(5000);
-        rules.setMinEnergyEfficiency(0.01);
         props.sanitize();
 
         assertEquals(1.12, rules.getLevelGrowthBase());
         assertEquals(0.08, rules.getAdminCenterSpeedBonusPerLevel());
         assertEquals(3, rules.getMinBuildDurationSeconds());
-        assertEquals(0.25, rules.getMinEnergyEfficiency());
 
         props.getEconomy().setRules(null);
         props.sanitize();
