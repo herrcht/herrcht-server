@@ -5,11 +5,11 @@ WORKDIR /build
 
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
-RUN --mount=type=secret,id=maven_settings,target=/root/.m2/settings.xml \
-    chmod +x mvnw && ./mvnw dependency:go-offline -B
+RUN --mount=type=secret,id=maven_settings,target=/tmp/settings.xml \
+    chmod +x mvnw && ./mvnw -s /tmp/settings.xml dependency:go-offline -B
 
 COPY src src
-RUN --mount=type=secret,id=maven_settings,target=/root/.m2/settings.xml \
+RUN --mount=type=secret,id=maven_settings,target=/tmp/settings.xml \
     ./mvnw package -DskipTests -B
 
 # --- Estágio 2: Runtime ---
