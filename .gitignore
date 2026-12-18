@@ -32,6 +32,6 @@ build/
 ### VS Code ###
 .vscode/
 /.data/
-config
+/config/docs
 src/main/resources/version.txt
 logs/
