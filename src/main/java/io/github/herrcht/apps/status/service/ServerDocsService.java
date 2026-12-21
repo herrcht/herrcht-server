@@ -27,51 +27,96 @@ public class ServerDocsService {
     @PostConstruct
     public void ensureDefaultDocsExist() {
         Path docsPath = Paths.get(serverProperties.getDocsDir()).toAbsolutePath().normalize();
-        try {
-            Files.createDirectories(docsPath);
-            if (!Files.isWritable(docsPath)) {
+
+        // 1. Caminho de leitura-primeiro: se o diretório já existe, não exige permissão de escrita.
+        if (Files.exists(docsPath)) {
+            if (!Files.isDirectory(docsPath)) {
                 log.warn(
-                        "External docs directory '{}' is not writable by process user '{}' (check host volume ownership/permissions, e.g. UID/GID 1000). Falling back to bundled classpath docs.",
-                        docsPath,
-                        System.getProperty("user.name")
+                        "Docs path '{}' exists but is not a directory. Falling back to bundled classpath docs.",
+                        docsPath
                 );
                 return;
             }
 
-            int generatedCount = 0;
-            for (String docName : DOC_NAMES) {
-                String defaultFileName = formatLocalizedFileName(docName, DEFAULT_LANG);
-                Path targetFile = docsPath.resolve(defaultFileName).normalize();
-                if (targetFile.startsWith(docsPath) && Files.notExists(targetFile)) {
-                    ClassPathResource example = new ClassPathResource("docs-examples/" + docName + ".md");
-                    try (InputStream is = example.getInputStream()) {
-                        Files.copy(is, targetFile, StandardCopyOption.REPLACE_EXISTING);
-                        generatedCount++;
-                        log.info("Generated default documentation file: {}", targetFile);
-                    }
-                }
+            if (Files.isReadable(docsPath) && allDefaultDocsPresent(docsPath)) {
+                log.info(
+                        "Server docs directory ready (read-only/existing): path={}, defaultLang={}, generatedDefaults=0",
+                        docsPath,
+                        DEFAULT_LANG
+                );
+                return;
             }
-            log.info("Server docs directory ready: path={}, defaultLang={}, generatedDefaults={}",
-                    docsPath, DEFAULT_LANG, generatedCount);
-        } catch (AccessDeniedException e) {
-            log.warn(
-                    "Permission denied while initializing external docs directory '{}' as user '{}' (denied path: '{}', reason: '{}'). Falling back to bundled classpath docs.",
-                    docsPath,
-                    System.getProperty("user.name"),
-                    e.getFile(),
-                    e.getReason(),
-                    e
-            );
-        } catch (IOException e) {
-            log.warn(
-                    "Could not initialize external docs directory '{}' as user '{}' ({}: {}). Falling back to bundled classpath docs.",
-                    docsPath,
-                    System.getProperty("user.name"),
-                    e.getClass().getSimpleName(),
-                    e.getMessage(),
-                    e
-            );
+        } else {
+            // 2. Escrita só quando o diretório não existe.
+            try {
+                Files.createDirectories(docsPath);
+            } catch (AccessDeniedException e) {
+                log.warn(
+                        "Permission denied while creating docs directory '{}' as user '{}' (denied path: '{}', reason: '{}'). Falling back to bundled classpath docs.",
+                        docsPath,
+                        System.getProperty("user.name"),
+                        e.getFile(),
+                        e.getReason()
+                );
+                return;
+            } catch (IOException e) {
+                log.warn(
+                        "Could not create docs directory '{}' as user '{}' ({}: {}). Falling back to bundled classpath docs.",
+                        docsPath,
+                        System.getProperty("user.name"),
+                        e.getClass().getSimpleName(),
+                        e.getMessage()
+                );
+                return;
+            }
         }
+
+        // 3. Seed apenas dos arquivos padrão ausentes, se o diretório permitir escrita.
+        if (!Files.isWritable(docsPath)) {
+            log.info(
+                    "Docs directory '{}' is not writable by user '{}' (e.g. read-only mount); skipping default seed and reading existing/classpath docs.",
+                    docsPath,
+                    System.getProperty("user.name")
+            );
+            return;
+        }
+
+        int generatedCount = 0;
+        for (String docName : DOC_NAMES) {
+            Path targetFile = resolveDefaultDocPath(docsPath, docName);
+            if (targetFile == null || Files.exists(targetFile)) {
+                continue;
+            }
+
+            ClassPathResource example = new ClassPathResource("docs-examples/" + docName + ".md");
+            try (InputStream is = example.getInputStream()) {
+                Files.copy(is, targetFile);
+                generatedCount++;
+                log.info("Generated default documentation file: {}", targetFile);
+            } catch (AccessDeniedException e) {
+                log.warn(
+                        "Permission denied while seeding default doc '{}' in '{}' as user '{}'.",
+                        targetFile.getFileName(),
+                        docsPath,
+                        System.getProperty("user.name")
+                );
+            } catch (IOException e) {
+                log.warn(
+                        "Could not seed default doc '{}' in '{}' ({}: {}).",
+                        targetFile.getFileName(),
+                        docsPath,
+                        e.getClass().getSimpleName(),
+                        e.getMessage()
+                );
+            }
+        }
+
+        log.info(
+                "Server docs directory ready: path={}, defaultLang={}, generatedDefaults={}",
+                docsPath,
+                DEFAULT_LANG,
+                generatedCount
+        );
     }
 
     public String getWelcome(String resolvedLanguage) {
@@ -84,6 +129,22 @@ public class ServerDocsService {
 
     public String getRules(String resolvedLanguage) {
         return readDoc("rules", resolvedLanguage);
+    }
+
+    private boolean allDefaultDocsPresent(Path docsPath) {
+        for (String docName : DOC_NAMES) {
+            Path targetFile = resolveDefaultDocPath(docsPath, docName);
+            if (targetFile == null || !Files.isRegularFile(targetFile)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Path resolveDefaultDocPath(Path docsDir, String docName) {
+        String defaultFileName = formatLocalizedFileName(docName, DEFAULT_LANG);
+        Path targetFile = docsDir.resolve(defaultFileName).normalize();
+        return targetFile.startsWith(docsDir) ? targetFile : null;
     }
 
     private String readDoc(String docName, String resolvedLanguage) {
@@ -100,9 +161,9 @@ public class ServerDocsService {
 
         try {
             String rawContent;
-            if (Files.exists(localizedPath)) {
+            if (Files.isRegularFile(localizedPath)) {
                 rawContent = Files.readString(localizedPath, StandardCharsets.UTF_8);
-            } else if (Files.exists(defaultPath)) {
+            } else if (Files.isRegularFile(defaultPath)) {
                 log.debug("Docs localization fallback: doc={}, requestedLang={}, fallbackFile={}",
                         docName, sanitizeForLog(lang), defaultPath.getFileName());
                 rawContent = Files.readString(defaultPath, StandardCharsets.UTF_8);

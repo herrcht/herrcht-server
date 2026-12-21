@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>io.github.herrcht.apps</groupId>
 	<artifactId>herrcht-server</artifactId>
-	<version>0.4.0-SNAPSHOT</version>
+	<version>0.0.0-SNAPSHOT</version>
 	<name>Herrcht Server</name>
 	<description>Herrcht Server</description>
 	<url>https://github.com/herrcht/herrcht-server</url>

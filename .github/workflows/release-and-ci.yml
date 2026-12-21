@@ -51,6 +51,23 @@ jobs:
           java-version: '25'
           cache: 'maven'
 
+      - name: Configure Maven settings for GitHub Packages
+        run: |
+          mkdir -p ~/.m2
+          cat <<EOF > ~/.m2/settings.xml
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
+            <servers>
+              <server>
+                <id>github</id>
+                <username>${{ github.actor }}</username>
+                <password>${{ secrets.GITHUB_TOKEN }}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+
       - name: Run Maven tests
         run: ./mvnw test -B
 
@@ -62,7 +79,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Extract version from tag
+      - name: Extract version & build number from tag
         id: vars
         run: |
           TAG_NAME="${GITHUB_REF#refs/tags/}"
@@ -71,11 +88,28 @@ jobs:
             echo "::error::Tag inválida: ${TAG_NAME}"
             exit 1
           fi
+
+          # Ex.: v0.4.3-19 -> base_version=0.4.3, build_number=19 (ou fallback github.run_number)
+          if [[ "$CLEAN_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z._-]+)?)-([0-9]+)$ ]]; then
+            BASE_VERSION="${BASH_REMATCH[1]}"
+            BUILD_NUMBER="${BASH_REMATCH[3]}"
+          elif [[ "$CLEAN_VERSION" == *"+"* ]]; then
+            BASE_VERSION="${CLEAN_VERSION%%+*}"
+            BUILD_NUMBER="${CLEAN_VERSION#*+}"
+          else
+            BASE_VERSION="$CLEAN_VERSION"
+            BUILD_NUMBER="${{ github.run_number }}"
+          fi
+
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "version=${CLEAN_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "base_version=${BASE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved: tag=${TAG_NAME} version=${CLEAN_VERSION} base=${BASE_VERSION} build=${BUILD_NUMBER}"
 
-      - name: Inject version file into resources
+      - name: Inject version into pom.xml and resources
         run: |
+          ./mvnw versions:set -DnewVersion="${{ steps.vars.outputs.version }}" -DgenerateBackupPoms=false -B
           mkdir -p src/main/resources
           printf "%s" "${{ steps.vars.outputs.version }}" > src/main/resources/version.txt
 
@@ -85,6 +119,23 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
           cache: 'maven'
+
+      - name: Configure Maven settings for GitHub Packages
+        run: |
+          mkdir -p ~/.m2
+          cat <<EOF > ~/.m2/settings.xml
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
+            <servers>
+              <server>
+                <id>github</id>
+                <username>${{ github.actor }}</username>
+                <password>${{ secrets.GITHUB_TOKEN }}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
 
       - name: Package executable JAR
         run: |
@@ -101,6 +152,8 @@ jobs:
           {
             "component": "herrcht-server",
             "latestVersion": "${{ steps.vars.outputs.version }}",
+            "baseVersion": "${{ steps.vars.outputs.base_version }}",
+            "buildNumber": "${{ steps.vars.outputs.build_number }}",
             "tag": "${{ steps.vars.outputs.tag }}",
             "releasedAt": "${RELEASED_AT}",
             "releaseUrl": "https://github.com/${{ github.repository }}/releases/tag/${{ steps.vars.outputs.tag }}",
@@ -128,9 +181,11 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=semver,pattern={{version}}
             type=raw,value=${{ steps.vars.outputs.tag }}
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.vars.outputs.version }}
+            type=raw,value=${{ steps.vars.outputs.base_version }}-${{ steps.vars.outputs.build_number }}
+            type=raw,value=${{ steps.vars.outputs.base_version }}
+            type=raw,value=latest
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6

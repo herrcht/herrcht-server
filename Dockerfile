@@ -15,15 +15,14 @@ WORKDIR /app
 
 ENV SPRING_PROFILES_ACTIVE=docker
 ENV HERRCHT_CORS_ALLOWED_ORIGINS=https://herrcht.fgd-sys.site
-ENV HERRCHT_LOG_DIR=./logs
-ENV HERRCHT_LOG_FORMAT=text
+ENV HERRCHT_LOG_DIR=/app/logs
 ENV HERRCHT_PLUGINS_DIR=/app/plugins
 ENV HERRCHT_TEMPLATES_DIR=/app/templates
 ENV HERRCHT_SWAGGER_ENABLED=false
 ENV HERRCHT_PROMETHEUS_ENABLED=true
 
 RUN addgroup -g 1000 herrcht && adduser -D -u 1000 -G herrcht herrcht \
-    && mkdir -p /app/docs /app/plugins /app/templates /app/logs \
+    && mkdir -p /app/docs /app/config/docs /app/plugins /app/templates /app/logs \
     && chown -R 1000:1000 /app
 
 COPY --from=builder --chown=1000:1000 /build/target/*.jar app.jar
